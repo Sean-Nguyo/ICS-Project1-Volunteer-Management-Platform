@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Opportunity;
+use App\Models\NgoProfile;
+use Illuminate\Http\Request;
+use App\Models\Engagement;
+use Inertia\Inertia;
+
+class OpportunityController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->role === 'ngo') {
+            $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+            $opportunities = $ngoProfile
+                ? Opportunity::where('ngo_id', $ngoProfile->id)->latest()->get()
+                : collect();
+
+            return response()->json($opportunities);
+        }
+
+        // Volunteers see all published opportunities
+$opportunities = Opportunity::with('ngo')
+    ->where('status', 'Published')
+    ->latest()
+    ->get();
+
+// Add NGO rating to each opportunity
+$opportunities = $opportunities->map(function ($opp) {
+    $ngoOpportunityIds = Opportunity::where('ngo_id', $opp->ngo_id)->pluck('id');
+    
+    $ratings = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
+        ->whereNotNull('volunteer_rating')
+        ->pluck('volunteer_rating');
+
+    $opp->ngo_avg_rating = $ratings->count() > 0 ? round($ratings->avg(), 1) : null;
+    $opp->ngo_review_count = $ratings->count();
+    $opp->ngo_volunteers_count = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
+        ->whereIn('status', ['active', 'completed'])
+        ->distinct('volunteer_id')
+        ->count('volunteer_id');
+
+    return $opp;
+});
+
+return response()->json($opportunities);
+    }
+
+    public function store(Request $request)
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'title'       => 'required|string|max:255',
+            'description' => 'required|string',
+            'location'    => 'required|string|max:255',
+            'country'     => 'required|string|max:255',
+            'starts_at'   => 'required|date',
+            'ends_at'     => 'required|date|after:starts_at',
+            'capacity'    => 'nullable|integer|min:1',
+            'skills'      => 'nullable|array',
+            'schedule'    => 'nullable|array',
+            'status'      => 'in:Draft,Published',
+        ]);
+
+        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+        if (!$ngoProfile) {
+            return response()->json(['error' => 'NGO profile not found. Please create your NGO profile first.'], 403);
+        }
+
+        $opportunity = Opportunity::create([
+            'ngo_id'      => $ngoProfile->id,
+            'title'       => $request->title,
+            'description' => $request->description,
+            'location'    => $request->location,
+            'country'     => $request->country,
+            'starts_at'   => $request->starts_at,
+            'ends_at'     => $request->ends_at,
+            'capacity'    => $request->capacity,
+            'schedule'    => $request->schedule ?? [],
+            'status'      => $request->status ?? 'Draft',
+        ]);
+
+        return response()->json($opportunity, 201);
+    }
+
+    public function update(Request $request, Opportunity $opportunity)
+    {
+        $user = $request->user();
+        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+        if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        $request->validate([
+            'title'       => 'required|string|max:255',
+            'description' => 'required|string',
+            'location'    => 'required|string|max:255',
+            'country'     => 'required|string|max:255',
+            'starts_at'   => 'required|date',
+            'ends_at'     => 'required|date|after:starts_at',
+            'capacity'    => 'nullable|integer|min:1',
+            'skills'      => 'nullable|array',
+            'schedule'    => 'nullable|array',
+            'status'      => 'in:Draft,Published,Cancelled,Completed',
+        ]);
+
+        $opportunity->update($request->only([
+            'title', 'description', 'location', 'country',
+            'starts_at', 'ends_at', 'capacity', 'schedule', 'status',
+        ]));
+
+        return response()->json($opportunity);
+    }
+
+    public function updateStatus(Request $request, Opportunity $opportunity)
+    {
+        $user = $request->user();
+        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+        if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        $request->validate([
+            'status' => 'required|in:Draft,Published,Cancelled,Completed',
+        ]);
+
+        $opportunity->update(['status' => $request->status]);
+
+        return response()->json($opportunity);
+    }
+
+    public function destroy(Opportunity $opportunity)
+    {
+        $user = request()->user();
+        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+        if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        $opportunity->delete();
+
+        return response()->json(['message' => 'Deleted successfully']);
+    }
+}

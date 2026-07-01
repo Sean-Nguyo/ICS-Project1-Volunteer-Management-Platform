@@ -1,0 +1,55 @@
+<?php
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\OpportunityController;
+use App\Http\Controllers\NgoProfileController;
+use App\Http\Controllers\EngagementController;
+use App\Http\Controllers\VolunteerProfileController;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::get('/', function () {
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'laravelVersion' => Application::VERSION,
+        'phpVersion' => PHP_VERSION,
+    ]);
+});
+
+Route::get('/dashboard', function () {
+    return Inertia::render('Dashboard');
+})->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::get('/ngo/profile', [NgoProfileController::class, 'show'])->name('ngo.profile');
+    Route::put('/ngo/profile', [NgoProfileController::class, 'update'])->name('ngo.profile.update');
+    Route::post('/engagements', [EngagementController::class, 'store']);
+    Route::get('/engagements/my', [EngagementController::class, 'myEngagements']);
+    Route::get('/engagements/ngo', [EngagementController::class, 'ngoApplications']);
+    Route::patch('/engagements/{engagement}/status', [EngagementController::class, 'updateStatus']);
+    Route::patch('/engagements/{engagement}/withdraw', [EngagementController::class, 'withdraw']);
+    Route::get('/ngo/dashboard-stats', [NgoProfileController::class, 'dashboardStats']);
+    Route::get('/volunteer/dashboard-stats', [VolunteerProfileController::class, 'dashboardStats']);
+    Route::get('/volunteer/dashboard-stats', [VolunteerProfileController::class, 'dashboardStats']);
+    Route::get('/volunteer/profile', [VolunteerProfileController::class, 'show']);
+    Route::put('/volunteer/profile', [VolunteerProfileController::class, 'update']);
+    Route::get('/volunteer/passport/{userId}', [VolunteerProfileController::class, 'passport']);
+    Route::post('/engagements/{engagement}/feedback', [EngagementController::class, 'submitFeedback']);
+    Route::post('/engagements/{engagement}/log-hours', [EngagementController::class, 'logHours']);
+    Route::patch('/engagements/{engagement}/approve-hours', [EngagementController::class, 'approveHours']);
+    Route::patch('/engagements/{engagement}/reject-hours', [EngagementController::class, 'rejectHours']);
+
+    // NGO Opportunity routes
+    Route::get('/opportunities', [OpportunityController::class, 'index'])->name('opportunities.index');
+    Route::post('/opportunities', [OpportunityController::class, 'store'])->name('opportunities.store');
+    Route::put('/opportunities/{opportunity}', [OpportunityController::class, 'update'])->name('opportunities.update');
+    Route::delete('/opportunities/{opportunity}', [OpportunityController::class, 'destroy'])->name('opportunities.destroy');
+    Route::patch('/opportunities/{opportunity}/status', [OpportunityController::class, 'updateStatus'])->name('opportunities.status');
+});
+
+require __DIR__.'/auth.php';

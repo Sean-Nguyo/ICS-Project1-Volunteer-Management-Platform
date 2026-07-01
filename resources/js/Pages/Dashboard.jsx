@@ -1,0 +1,1851 @@
+import { usePage, router } from '@inertiajs/react';
+import { useState, useEffect } from 'react';
+
+const COLORS = {
+    primary: "#2D6A4F",
+    accent: "#52B788",
+    light: "#D8F3DC",
+    lighter: "#F0FAF4",
+    surface: "#F8FAF9",
+    dark: "#1B4332",
+    text: "#1A2421",
+    textMuted: "#5A7A6A",
+    border: "#B7DFC8",
+    white: "#FFFFFF",
+    danger: "#C0392B",
+};
+
+const allSkills = ["Technical", "Creative", "Administrative", "Physical", "Healthcare", "Education", "Legal", "Financial", "Communication"];
+const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const slots = ["Morning", "Afternoon", "Evening"];
+
+// ── SIDEBAR ───────────────────────────────────────────────────────────────────
+
+function Sidebar({ page, setPage }) {
+    const { auth } = usePage().props;
+    const user = auth.user;
+
+    const navItems = user?.role === 'ngo' ? [
+        { id: "dashboard", icon: "⊞", label: "Dashboard" },
+        { id: "opportunities", icon: "📌", label: "My Opportunities" },
+        { id: "applications", icon: "📥", label: "Applications" },
+        { id: "impact", icon: "📊", label: "Impact Dashboard" },
+        { id: "profile", icon: "🏢", label: "NGO Profile" },
+    ] : [
+        { id: "dashboard", icon: "⊞", label: "Dashboard" },
+        { id: "opportunities", icon: "🌿", label: "Opportunities" },
+        { id: "engagements", icon: "📋", label: "Engagements" },
+        { id: "profile", icon: "👤", label: "My Profile" },
+        { id: "passport", icon: "🎖", label: "My Passport" },
+    ];
+
+    return (
+        <aside style={{ width: 230, minHeight: "100vh", background: COLORS.dark, display: "flex", flexDirection: "column", flexShrink: 0, position: "fixed", top: 0, left: 0, bottom: 0 }}>
+            <div style={{ padding: "24px 20px 16px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: COLORS.dark, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <svg width="22" height="22" viewBox="0 0 40 40">
+                        <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
+                        <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div style={{ color: COLORS.white, fontWeight: 700, fontSize: "0.95rem" }}>VolunteerLink</div>
+                        <div style={{ color: COLORS.accent, fontSize: "0.7rem", letterSpacing: "0.08em" }}>EASTERN AFRICA</div>
+                    </div>
+                </div>
+            </div>
+            <div style={{ padding: "14px 20px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ width: 34, height: 34, borderRadius: "50%", background: COLORS.accent, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: COLORS.dark }}>
+                        {user?.name?.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                        <div style={{ color: COLORS.white, fontSize: "0.82rem", fontWeight: 600 }}>{user?.name}</div>
+                        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.7rem" }}>{user?.role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'}</div>
+                    </div>
+                </div>
+            </div>
+            <nav style={{ flex: 1, padding: "12px 10px", overflowY: "auto" }}>
+                {navItems.map((item) => (
+                    <button key={item.id} onClick={() => setPage(item.id)}
+                        style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px", borderRadius: 8, border: "none", background: page === item.id ? COLORS.accent : "transparent", color: page === item.id ? COLORS.dark : "rgba(255,255,255,0.65)", fontSize: "0.85rem", fontWeight: page === item.id ? 600 : 400, cursor: "pointer", marginBottom: 2, textAlign: "left", fontFamily: "inherit" }}>
+                        <span style={{ fontSize: 16 }}>{item.icon}</span>{item.label}
+                    </button>
+                ))}
+            </nav>
+            <div style={{ padding: "12px 10px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                <button onClick={() => router.post('/logout')}
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px", borderRadius: 8, border: "none", background: "transparent", color: "rgba(255,255,255,0.5)", fontSize: "0.85rem", cursor: "pointer", fontFamily: "inherit" }}>
+                    <span>🚪</span> Logout
+                </button>
+            </div>
+        </aside>
+    );
+}
+
+// ── STAT CARD ─────────────────────────────────────────────────────────────────
+
+function StatCard({ icon, label, value, sub, color }) {
+    return (
+        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                <div style={{ width: 44, height: 44, borderRadius: 12, background: color || COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{icon}</div>
+                <div>
+                    <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{value}</div>
+                    <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>{label}</div>
+                    {sub && <div style={{ fontSize: "0.75rem", color: COLORS.accent, marginTop: 2 }}>{sub}</div>}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── NGO OPPORTUNITY FORM ──────────────────────────────────────────────────────
+
+function OpportunityForm({ onClose, onSaved, existing }) {
+    const [form, setForm] = useState({
+        title: existing?.title || "",
+        description: existing?.description || "",
+        location: existing?.location || "",
+        country: existing?.country || "Kenya",
+        starts_at: existing?.starts_at?.slice(0, 10) || "",
+        ends_at: existing?.ends_at?.slice(0, 10) || "",
+        capacity: existing?.capacity || "",
+        status: existing?.status || "Draft",
+        schedule: existing?.schedule || { days: [], slots: [] },
+    });
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const toggleDay = (d) => setForm(f => ({
+        ...f, schedule: {
+            ...f.schedule,
+            days: f.schedule.days.includes(d) ? f.schedule.days.filter(x => x !== d) : [...f.schedule.days, d]
+        }
+    }));
+
+    const toggleSlot = (s) => setForm(f => ({
+        ...f, schedule: {
+            ...f.schedule,
+            slots: f.schedule.slots.includes(s) ? f.schedule.slots.filter(x => x !== s) : [...f.schedule.slots, s]
+        }
+    }));
+
+    const handleSave = async (status) => {
+        if (!form.title || !form.description || !form.location || !form.starts_at || !form.ends_at) {
+            setError("Please fill in all required fields.");
+            return;
+        }
+        setSaving(true);
+        setError("");
+
+        const payload = { ...form, status };
+        const url = existing ? `/opportunities/${existing.id}` : "/opportunities";
+        const method = existing ? "PUT" : "POST";
+
+        try {
+            const res = await fetch(url, {
+                method,
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content || getCsrfToken(),
+                },
+                body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+                onSaved();
+            } else {
+                const data = await res.json();
+                setError(data.error || "Something went wrong.");
+            }
+        } catch (e) {
+            setError("Network error. Please try again.");
+        }
+        setSaving(false);
+    };
+
+    const inputStyle = { width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
+    const labelStyle = { display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" };
+
+    return (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+            <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 640, maxHeight: "90vh", overflowY: "auto", padding: 32 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+                    <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.2rem", fontWeight: 700 }}>
+                        {existing ? "Edit Opportunity" : "Post New Opportunity"}
+                    </h2>
+                    <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: COLORS.textMuted }}>✕</button>
+                </div>
+
+                {error && <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.83rem", marginBottom: 16 }}>{error}</div>}
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={labelStyle}>Title *</label>
+                    <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Community Health Outreach" style={inputStyle} />
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={labelStyle}>Description *</label>
+                    <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Describe the opportunity, requirements, and impact..." rows={4}
+                        style={{ ...inputStyle, resize: "vertical" }} />
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+                    <div>
+                        <label style={labelStyle}>Location / City *</label>
+                        <input value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Nairobi" style={inputStyle} />
+                    </div>
+                    <div>
+                        <label style={labelStyle}>Country *</label>
+                        <select value={form.country} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} style={inputStyle}>
+                            {["Kenya", "Uganda", "Tanzania", "Rwanda", "Ethiopia", "Somalia"].map(c => <option key={c}>{c}</option>)}
+                        </select>
+                    </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+                    <div>
+                        <label style={labelStyle}>Start Date *</label>
+                        <input type="date" value={form.starts_at} onChange={e => setForm(f => ({ ...f, starts_at: e.target.value }))} style={inputStyle} />
+                    </div>
+                    <div>
+                        <label style={labelStyle}>End Date *</label>
+                        <input type="date" value={form.ends_at} onChange={e => setForm(f => ({ ...f, ends_at: e.target.value }))} style={inputStyle} />
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={labelStyle}>Capacity (leave blank for unlimited)</label>
+                    <input type="number" value={form.capacity} onChange={e => setForm(f => ({ ...f, capacity: e.target.value }))} placeholder="e.g. 20" style={inputStyle} min={1} />
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={labelStyle}>Schedule — Days</label>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {days.map(d => (
+                            <button key={d} onClick={() => toggleDay(d)}
+                                style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${form.schedule.days.includes(d) ? COLORS.primary : COLORS.border}`, background: form.schedule.days.includes(d) ? COLORS.light : COLORS.white, color: form.schedule.days.includes(d) ? COLORS.dark : COLORS.textMuted, fontSize: "0.82rem", fontWeight: form.schedule.days.includes(d) ? 600 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+                                {d}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: 24 }}>
+                    <label style={labelStyle}>Schedule — Time Slots</label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                        {slots.map(s => (
+                            <button key={s} onClick={() => toggleSlot(s)}
+                                style={{ padding: "6px 16px", borderRadius: 20, border: `1.5px solid ${form.schedule.slots.includes(s) ? COLORS.primary : COLORS.border}`, background: form.schedule.slots.includes(s) ? COLORS.light : COLORS.white, color: form.schedule.slots.includes(s) ? COLORS.dark : COLORS.textMuted, fontSize: "0.82rem", fontWeight: form.schedule.slots.includes(s) ? 600 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+                                {s}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                    <button onClick={onClose} style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
+                    <button onClick={() => handleSave("Draft")} disabled={saving}
+                        style={{ padding: "9px 20px", background: COLORS.surface, color: COLORS.text, border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                        Save as Draft
+                    </button>
+                    <button onClick={() => handleSave("Published")} disabled={saving}
+                        style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                        {saving ? "Publishing..." : "Publish"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function getCsrfToken() {
+    const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
+}
+
+// ── NGO OPPORTUNITIES PAGE ────────────────────────────────────────────────────
+
+function NgoOpportunitiesPage() {
+    const [opportunities, setOpportunities] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [showForm, setShowForm] = useState(false);
+    const [editing, setEditing] = useState(null);
+
+    const fetchOpportunities = async () => {
+        setLoading(true);
+        try {
+            const res = await fetch("/opportunities", {
+                headers: { "Accept": "application/json" }
+            });
+            const data = await res.json();
+            setOpportunities(data);
+        } catch (e) {
+            console.error(e);
+        }
+        setLoading(false);
+    };
+
+    useEffect(() => { fetchOpportunities(); }, []);
+
+    const handleDelete = async (id) => {
+        if (!confirm("Delete this opportunity?")) return;
+        await fetch(`/opportunities/${id}`, {
+            method: "DELETE",
+            headers: { "X-CSRF-TOKEN": getCsrfToken() }
+        });
+        fetchOpportunities();
+    };
+
+    const handleStatusChange = async (id, status) => {
+        await fetch(`/opportunities/${id}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": getCsrfToken() },
+            body: JSON.stringify({ status })
+        });
+        fetchOpportunities();
+    };
+
+    const statusColor = { Draft: COLORS.textMuted, Published: COLORS.accent, Cancelled: COLORS.danger, Completed: COLORS.primary };
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            {showForm && (
+                <OpportunityForm
+                    existing={editing}
+                    onClose={() => { setShowForm(false); setEditing(null); }}
+                    onSaved={() => { setShowForm(false); setEditing(null); fetchOpportunities(); }}
+                />
+            )}
+
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>My Opportunities</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Manage your volunteer opportunities</p>
+                </div>
+                <button onClick={() => { setEditing(null); setShowForm(true); }}
+                    style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                    + Post Opportunity
+                </button>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : opportunities.length === 0 ? (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 48, textAlign: "center" }}>
+                        <div style={{ width: 36, height: 36, borderRadius: 10, background: COLORS.dark, display: "flex", alignItems: "center", justifyContent: "center" }}><svg width="22" height="22" viewBox="0 0 40 40">
+                        <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
+                        <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
+                        </svg></div>
+                        <h3 style={{ margin: "0 0 8px", color: COLORS.dark }}>No opportunities yet</h3>
+                        <p style={{ color: COLORS.textMuted, marginBottom: 20 }}>Post your first volunteer opportunity to start recruiting.</p>
+                        <button onClick={() => setShowForm(true)}
+                            style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                            + Post Opportunity
+                        </button>
+                    </div>
+                ) : (
+                    <div style={{ display: "grid", gap: 16 }}>
+                        {opportunities.map((opp) => (
+                            <div key={opp.id} style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                                            <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: COLORS.dark }}>{opp.title}</h3>
+                                            <span style={{ background: COLORS.lighter, color: statusColor[opp.status] || COLORS.textMuted, fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20, border: `1px solid ${COLORS.border}` }}>{opp.status}</span>
+                                        </div>
+                                        <p style={{ margin: "0 0 10px", color: COLORS.textMuted, fontSize: "0.85rem", lineHeight: 1.5 }}>{opp.description?.slice(0, 120)}...</p>
+                                        <div style={{ display: "flex", gap: 16, fontSize: "0.78rem", color: COLORS.textMuted }}>
+                                            <span>📍 {opp.location}, {opp.country}</span>
+                                            <span>🗓 {opp.starts_at?.slice(0, 10)} → {opp.ends_at?.slice(0, 10)}</span>
+                                            {opp.capacity && <span>👥 Capacity: {opp.capacity}</span>}
+                                        </div>
+                                    </div>
+                                    <div style={{ display: "flex", gap: 8, marginLeft: 16, flexShrink: 0 }}>
+                                        {opp.status === "Draft" && (
+                                            <button onClick={() => handleStatusChange(opp.id, "Published")}
+                                                style={{ padding: "6px 14px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                Publish
+                                            </button>
+                                        )}
+                                        {opp.status === "Published" && (
+                                            <button onClick={() => handleStatusChange(opp.id, "Cancelled")}
+                                                style={{ padding: "6px 14px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                Cancel
+                                            </button>
+                                        )}
+                                        <button onClick={() => { setEditing(opp); setShowForm(true); }}
+                                            style={{ padding: "6px 14px", background: COLORS.surface, color: COLORS.text, border: `1px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.8rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                            Edit
+                                        </button>
+                                        <button onClick={() => handleDelete(opp.id)}
+                                            style={{ padding: "6px 14px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.8rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                            Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── NGO DASHBOARD ─────────────────────────────────────────────────────────────
+function NgoDashboard({ user, setPage }) {
+    const [viewingPassport, setViewingPassport] = useState(null);
+    const [passportLoading, setPassportLoading] = useState(false);
+    const [stats, setStats] = useState({
+        active_opportunities: 0,
+        pending_applications: 0,
+        total_volunteers: 0,
+        hours_contributed: 0,
+        recent_applications: [],
+    });
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/ngo/dashboard-stats", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setStats(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const updateStatus = async (id, status) => {
+        await fetch(`/engagements/${id}/status`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ status }),
+        });
+        setStats(s => ({
+            ...s,
+            pending_applications: s.pending_applications - 1,
+            recent_applications: s.recent_applications.filter(a => a.id !== id),
+        }));
+    };
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Hello, {user?.name?.split(" ")[0]}</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Manage your volunteer programme</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                {/* Stats */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>🌿</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.active_opportunities}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Active opportunities</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div onClick={() => setPage("applications")}
+                        style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)", cursor: "pointer" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#FFF3CD", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>📥</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.pending_applications}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Pending applications</div>
+                                <div style={{ fontSize: "0.72rem", color: COLORS.accent, marginTop: 2 }}>Click to review →</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#D6F5E4", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>👥</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.total_volunteers}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Volunteers engaged</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#EBF5EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>⏱</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.hours_contributed}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Hours contributed</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Recent Applications */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                        <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent Applications</h3>
+                        <button onClick={() => setPage("applications")}
+                            style={{ background: "none", border: "none", color: COLORS.primary, fontSize: "0.82rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                            View all →
+                        </button>
+                    </div>
+
+                    {loading ? (
+                        <div style={{ textAlign: "center", padding: 24, color: COLORS.textMuted }}>Loading...</div>
+                    ) : stats.recent_applications.length === 0 ? (
+                        <div style={{ textAlign: "center", padding: 24, color: COLORS.textMuted }}>
+                            <p>No pending applications yet. Publish an opportunity to start receiving applications.</p>
+                        </div>
+                    ) : (
+                        stats.recent_applications.map(app => (
+                            <div key={app.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                    <div style={{ width: 36, height: 36, borderRadius: "50%", background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: COLORS.primary, flexShrink: 0 }}>
+                                        {app.volunteer?.user?.name?.charAt(0).toUpperCase()}
+                                    </div>
+                                    <div>
+                                        <div style={{ fontWeight: 600, fontSize: "0.88rem", color: COLORS.text }}>{app.volunteer?.user?.name}</div>
+                                        <div style={{ color: COLORS.textMuted, fontSize: "0.76rem" }}>{app.opportunity?.title} · {app.applied_at?.slice(0, 10)}</div>
+                                    </div>
+                                </div>
+                                <div style={{ display: "flex", gap: 8 }}>
+                                    <button onClick={() => updateStatus(app.id, "rejected")}
+                                        style={{ padding: "5px 12px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                        Reject
+                                    </button>
+                                    <button onClick={() => updateStatus(app.id, "accepted")}
+                                        style={{ padding: "5px 12px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                        Accept
+                                    </button>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── VOLUNTEER DASHBOARD ───────────────────────────────────────────────────────
+function VolunteerDashboard({ user }) {
+    const [stats, setStats] = useState({
+        hours_logged: 0,
+        engagements: 0,
+        ngos_served: 0,
+        avg_rating: null,
+        recent_engagements: [],
+    });
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/volunteer/dashboard-stats", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setStats(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Hello, {user?.name?.split(" ")[0]}</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Here's what's happening with your volunteer work</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 28 }}>
+                    {[
+                        { icon: "⏱", label: "Hours logged", value: loading ? "—" : stats.hours_logged, color: COLORS.light },
+                        { icon: "📋", label: "Engagements", value: loading ? "—" : stats.engagements, color: "#D6F5E4" },
+                        { icon: "🏢", label: "NGOs served", value: loading ? "—" : stats.ngos_served, color: "#EBF5EB" },
+                        { icon: "⭐", label: "Avg rating", value: loading ? "—" : stats.avg_rating ? `${stats.avg_rating}★` : "—", color: COLORS.light },
+                    ].map(s => (
+                        <div key={s.label} style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                                <div style={{ width: 44, height: 44, borderRadius: 12, background: s.color, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{s.icon}</div>
+                                <div>
+                                    <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{s.value}</div>
+                                    <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>{s.label}</div>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent engagements</h3>
+                        {loading ? (
+                            <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
+                        ) : stats.recent_engagements.length === 0 ? (
+                            <div style={{ color: COLORS.textMuted, fontSize: "0.85rem", padding: "20px 0", textAlign: "center" }}>
+                                No engagements yet. Browse opportunities to get started!
+                            </div>
+                        ) : (
+                            stats.recent_engagements.map(e => (
+                                <div key={e.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                    <div>
+                                        <div style={{ fontWeight: 600, color: COLORS.text, fontSize: "0.88rem" }}>{e.opportunity?.title}</div>
+                                        <div style={{ color: COLORS.textMuted, fontSize: "0.78rem" }}>{e.opportunity?.ngo?.org_name} · {e.hours_logged || 0}h logged</div>
+                                    </div>
+                                    <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>{e.status}</span>
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    
+                
+            </div>
+        </div>
+    );
+}
+
+// ── VOLUNTEER OPPORTUNITIES PAGE ──────────────────────────────────────────────
+
+function VolunteerOpportunitiesPage() {
+    const [opportunities, setOpportunities] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState("");
+    const [selected, setSelected] = useState(null);
+    const [applied, setApplied] = useState([]);
+
+    useEffect(() => {
+        fetch("/opportunities", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setOpportunities(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const filtered = opportunities.filter((o) =>
+        o.title?.toLowerCase().includes(search.toLowerCase()) ||
+        o.ngo?.org_name?.toLowerCase().includes(search.toLowerCase()) ||
+        o.location?.toLowerCase().includes(search.toLowerCase())
+    );
+
+    if (selected) {
+        return (
+            <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+                <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                    <button onClick={() => setSelected(null)} style={{ background: "none", border: "none", color: COLORS.primary, cursor: "pointer", fontFamily: "inherit", fontSize: "0.9rem", fontWeight: 600 }}>← Back to Opportunities</button>
+                </div>
+                <div style={{ padding: "24px 28px", maxWidth: 800 }}>
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 28 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
+                            <div>
+                                <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.3rem" }}>{selected.title}</h2>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                                 <span style={{ color: COLORS.textMuted, fontSize: "0.88rem" }}>{selected.ngo?.org_name}</span>
+                                  {selected.ngo?.verified_at && (
+                                 <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>✓ Verified</span>
+                                   )}
+                                 {selected.ngo_avg_rating ? (
+                                 <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
+                                 ★ {selected.ngo_avg_rating} ({selected.ngo_review_count} review{selected.ngo_review_count !== 1 ? "s" : ""})
+                                 </span>
+                                 ) : (
+                                 <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
+                                  )}
+                               </div>
+                            </div>
+                        </div>
+                        <p style={{ color: COLORS.text, lineHeight: 1.7, fontSize: "0.9rem", marginBottom: 20 }}>{selected.description}</p>
+                        {selected.ngo && (
+                        <div style={{ background: COLORS.lighter, borderRadius: 10, padding: "14px 18px", marginBottom: 20, display: "flex", gap: 16, flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1 }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 10, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>🏢</div>
+                        <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontWeight: 700, fontSize: "0.88rem", color: COLORS.dark }}>{selected.ngo.org_name}</span>
+                         {selected.ngo.description && (
+                        <span style={{ fontSize: "0.82rem", color: COLORS.textMuted }}>· {selected.ngo.description.slice(0, 60)}{selected.ngo.description.length > 60 ? "..." : ""}</span>
+                         )}
+                        </div>
+                        <div style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{selected.ngo.sector || "NGO"} · {selected.ngo.location || selected.ngo.country}</div>
+                        </div>
+                        </div>
+                        
+                        <div style={{ display: "flex", gap: 16, alignItems: "center", fontSize: "0.78rem", color: COLORS.textMuted }}>
+                        {selected.ngo_volunteers_count > 0 && <span>👥 {selected.ngo_volunteers_count} volunteers engaged</span>}
+                        {selected.ngo.website && <a href={selected.ngo.website} target="_blank" rel="noreferrer" style={{ color: COLORS.primary, fontWeight: 600, textDecoration: "none" }}>Visit website →</a>}
+                        </div>
+                        </div>
+                        )}
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
+                            {[
+                                { label: "📍 Location", value: `${selected.location}, ${selected.country}` },
+                                { label: "🗓 Start Date", value: selected.starts_at?.slice(0, 10) },
+                                { label: "🗓 End Date", value: selected.ends_at?.slice(0, 10) },
+                                { label: "👥 Capacity", value: selected.capacity || "Unlimited" },
+                            ].map((d) => (
+                                <div key={d.label} style={{ background: COLORS.surface, borderRadius: 8, padding: "12px 14px" }}>
+                                    <div style={{ fontSize: "0.75rem", color: COLORS.textMuted, fontWeight: 600 }}>{d.label}</div>
+                                    <div style={{ fontSize: "0.9rem", color: COLORS.text, fontWeight: 500, marginTop: 3 }}>{d.value}</div>
+                                </div>
+                            ))}
+                        </div>
+                        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+    <button onClick={() => setSelected(null)}
+        style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+        Back
+    </button>
+    <button
+        disabled={applied.includes(selected.id)}
+        onClick={async () => {
+            const res = await fetch("/engagements", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                },
+                body: JSON.stringify({ opportunity_id: selected.id }),
+            });
+            if (res.ok) {
+                setApplied(a => [...a, selected.id]);
+            } else {
+                const data = await res.json();
+                alert(data.error || "Could not apply.");
+            }
+        }}
+        style={{ padding: "9px 20px", background: applied.includes(selected.id) ? COLORS.light : COLORS.primary, color: applied.includes(selected.id) ? COLORS.dark : COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+        {applied.includes(selected.id) ? "✓ Applied" : "Apply Now"}
+    </button>
+</div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Opportunities</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Browse available volunteer opportunities</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ position: "relative", marginBottom: 20 }}>
+                    <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: COLORS.textMuted }}>🔍</span>
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by title, NGO, or location..."
+                        style={{ width: "100%", padding: "10px 14px 10px 36px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.white, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+                </div>
+
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading opportunities...</div>
+                ) : filtered.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>
+                        <div style={{ fontSize: 40, marginBottom: 12 }}>🌿</div>
+                        <p>No opportunities found. Check back soon!</p>
+                    </div>
+                ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16 }}>
+                        {filtered.map((opp) => (
+                            <div key={opp.id} onClick={() => setSelected(opp)}
+                                style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 20, cursor: "pointer", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                                    <div style={{ width: 38, height: 38, borderRadius: 10, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>🌿</div>
+                                    <div>
+                                        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: COLORS.text }}>{opp.title}</div>
+                                        <div style={{ color: COLORS.textMuted, fontSize: "0.76rem" }}>{opp.ngo?.org_name}</div>
+                                    </div>
+                                </div>
+                                <p style={{ fontSize: "0.81rem", color: COLORS.textMuted, margin: "0 0 10px", lineHeight: 1.5, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{opp.description}</p>
+                                <div style={{ fontSize: "0.76rem", color: COLORS.textMuted, marginBottom: 12 }}>📍 {opp.location}, {opp.country}</div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                                 {opp.ngo_avg_rating ? (
+                                 <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
+                                ★ {opp.ngo_avg_rating} ({opp.ngo_review_count} review{opp.ngo_review_count !== 1 ? "s" : ""})
+                                 </span>
+                                  ) : (
+                                 <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
+                                 )}
+                                {opp.ngo_volunteers_count > 0 && (
+                                <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>· {opp.ngo_volunteers_count} volunteer{opp.ngo_volunteers_count !== 1 ? "s" : ""} engaged</span>
+                                 )}
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{opp.capacity ? `${opp.capacity} spots` : "Unlimited"}</span>
+                                    <button onClick={(e) => { e.stopPropagation(); setApplied(a => [...a, opp.id]); }}
+                                        disabled={applied.includes(opp.id)}
+                                        style={{ padding: "6px 14px", background: applied.includes(opp.id) ? COLORS.light : COLORS.primary, color: applied.includes(opp.id) ? COLORS.dark : COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                        {applied.includes(opp.id) ? "✓ Applied" : "Apply"}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── PROFILE PAGE ──────────────────────────────────────────────────────────────
+function NgoProfilePage({ user }) {
+    const [profile, setProfile] = useState(null);
+    const [form, setForm] = useState({
+        org_name: "", description: "", sector: "",
+        location: "", country: "Kenya", website: "", contact_email: "",
+    });
+    const [saved, setSaved] = useState(false);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        fetch("/ngo/profile", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => {
+                if (data) {
+                    setProfile(data);
+                    setForm({
+                        org_name: data.org_name || "",
+                        description: data.description || "",
+                        sector: data.sector || "",
+                        location: data.location || "",
+                        country: data.country || "Kenya",
+                        website: data.website || "",
+                        contact_email: data.contact_email || "",
+                    });
+                }
+            });
+    }, []);
+
+    const handleSave = async () => {
+        setError("");
+        try {
+            const res = await fetch("/ngo/profile", {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                },
+                body: JSON.stringify(form),
+            });
+            if (res.ok) {
+                setSaved(true);
+                setTimeout(() => setSaved(false), 2500);
+            } else {
+                const data = await res.json();
+                setError(data.message || "Failed to save.");
+            }
+        } catch (e) {
+            setError("Network error.");
+        }
+    };
+
+    const inputStyle = { width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
+    const labelStyle = { display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" };
+    const sectors = ["Health", "Education", "Environment", "Human Rights", "Community Development", "Food Security", "Women Empowerment", "Youth Development", "Other"];
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>NGO Profile</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Update your organisation's information</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 20 }}>
+                    {/* Left card */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, textAlign: "center" }}>
+                        <div style={{ width: 80, height: 80, borderRadius: 16, background: COLORS.light, margin: "0 auto 14px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, border: `3px solid ${COLORS.accent}` }}>🏢</div>
+                        <div style={{ fontWeight: 700, color: COLORS.dark, fontSize: "1rem" }}>{form.org_name || user?.name}</div>
+                        <div style={{ color: COLORS.textMuted, fontSize: "0.8rem", marginTop: 4 }}>{form.sector || "NGO"}</div>
+                        <div style={{ color: COLORS.textMuted, fontSize: "0.78rem", marginTop: 2 }}>{form.location ? `${form.location}, ` : ""}{form.country}</div>
+                        <div style={{ marginTop: 14 }}>
+                            {profile?.verified_at ? (
+                                <span style={{ background: COLORS.light, color: COLORS.primary, fontSize: "0.78rem", fontWeight: 700, padding: "4px 12px", borderRadius: 20 }}>✓ Verified NGO</span>
+                            ) : (
+                                <span style={{ background: "#FFF3CD", color: "#856404", fontSize: "0.78rem", fontWeight: 600, padding: "4px 12px", borderRadius: 20 }}>⏳ Pending Verification</span>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Right form */}
+                    <div>
+                        {error && <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.83rem", marginBottom: 16 }}>{error}</div>}
+
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 16 }}>
+                            <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Organisation Details</h3>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={labelStyle}>Organisation Name *</label>
+                                <input value={form.org_name} onChange={e => setForm(f => ({ ...f, org_name: e.target.value }))} placeholder="e.g. Red Cross Kenya" style={inputStyle} />
+                            </div>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={labelStyle}>Description</label>
+                                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Describe your organisation's mission and work..." rows={4}
+                                    style={{ ...inputStyle, resize: "vertical" }} />
+                            </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
+                                <div>
+                                    <label style={labelStyle}>Sector</label>
+                                    <select value={form.sector} onChange={e => setForm(f => ({ ...f, sector: e.target.value }))} style={inputStyle}>
+                                        <option value="">Select sector...</option>
+                                        {sectors.map(s => <option key={s}>{s}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style={labelStyle}>Country</label>
+                                    <select value={form.country} onChange={e => setForm(f => ({ ...f, country: e.target.value }))} style={inputStyle}>
+                                        {["Kenya", "Uganda", "Tanzania", "Rwanda", "Ethiopia", "Somalia"].map(c => <option key={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={labelStyle}>City / Location</label>
+                                <input value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Nairobi" style={inputStyle} />
+                            </div>
+                        </div>
+
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 20 }}>
+                            <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Contact Information</h3>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={labelStyle}>Website</label>
+                                <input value={form.website} onChange={e => setForm(f => ({ ...f, website: e.target.value }))} placeholder="https://yourorg.org" style={inputStyle} />
+                            </div>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={labelStyle}>Contact Email</label>
+                                <input type="email" value={form.contact_email} onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))} placeholder="contact@yourorg.org" style={inputStyle} />
+                            </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                            {saved && <span style={{ color: COLORS.accent, alignSelf: "center", fontSize: "0.85rem", fontWeight: 600 }}>✓ Saved!</span>}
+                            <button onClick={handleSave}
+                                style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                Save Profile
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+function ProfilePage({ user }) {
+    const [form, setForm] = useState({ bio: "", location: "", country: "Kenya", skills: [], availability: {} });
+    const [saved, setSaved] = useState(false);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/volunteer/profile", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => {
+                if (data) {
+                    setForm({
+                        bio: data.bio || "",
+                        location: data.location || "",
+                        country: data.country || "Kenya",
+                        skills: data.skills?.map(s => s.name) || [],
+                        availability: data.availability || {},
+                    });
+                }
+                setLoading(false);
+            })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const toggleSkill = (s) => setForm((f) => ({
+        ...f,
+        skills: f.skills.includes(s) ? f.skills.filter((x) => x !== s) : [...f.skills, s]
+    }));
+
+    const toggleAvail = (day, slot) => {
+        setForm((f) => {
+            const curr = f.availability[day] || [];
+            const updated = curr.includes(slot) ? curr.filter((s) => s !== slot) : [...curr, slot];
+            return { ...f, availability: { ...f.availability, [day]: updated } };
+        });
+    };
+
+    if (loading) return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: COLORS.surface }}>
+            <div style={{ color: COLORS.textMuted }}>Loading profile...</div>
+        </div>
+    );
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>My Profile</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Keep your profile updated to get better matches</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 20 }}>
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, textAlign: "center" }}>
+                        <div style={{ width: 80, height: 80, borderRadius: "50%", background: COLORS.light, margin: "0 auto 14px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, border: `3px solid ${COLORS.accent}` }}>👤</div>
+                        <div style={{ fontWeight: 700, color: COLORS.dark }}>{user?.name}</div>
+                        <div style={{ color: COLORS.textMuted, fontSize: "0.8rem", marginBottom: 14 }}>{form.location ? `${form.location}, ` : ""}{form.country}</div>
+                        <div style={{ textAlign: "left", marginTop: 12 }}>
+                            <div style={{ fontSize: "0.75rem", color: COLORS.textMuted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>Skills</div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                                {form.skills.length === 0 ? <span style={{ color: COLORS.textMuted, fontSize: "0.78rem" }}>None selected</span> :
+                                    form.skills.map((s) => <span key={s} style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.7rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>{s}</span>)}
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 16 }}>
+                            <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>About Me</h3>
+                            <div style={{ marginBottom: 14 }}>
+                                <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Bio</label>
+                                <textarea value={form.bio} onChange={(e) => setForm(f => ({ ...f, bio: e.target.value }))} placeholder="Tell NGOs about yourself..." rows={3}
+                                    style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box", resize: "vertical" }} />
+                            </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                                <div>
+                                    <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Country</label>
+                                    <select value={form.country} onChange={(e) => setForm(f => ({ ...f, country: e.target.value }))}
+                                        style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}>
+                                        {["Kenya", "Uganda", "Tanzania", "Rwanda", "Ethiopia", "Somalia"].map((c) => <option key={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>City</label>
+                                    <input value={form.location} onChange={(e) => setForm(f => ({ ...f, location: e.target.value }))} placeholder="Nairobi"
+                                        style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }} />
+                                </div>
+                            </div>
+                        </div>
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 16 }}>
+                            <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Skills</h3>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                                {allSkills.map((s) => (
+                                    <button key={s} onClick={() => toggleSkill(s)}
+                                        style={{ padding: "6px 14px", borderRadius: 20, border: `1.5px solid ${form.skills.includes(s) ? COLORS.primary : COLORS.border}`, background: form.skills.includes(s) ? COLORS.light : COLORS.white, color: form.skills.includes(s) ? COLORS.dark : COLORS.textMuted, fontSize: "0.82rem", fontWeight: form.skills.includes(s) ? 600 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+                                        {form.skills.includes(s) ? "✓ " : ""}{s}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 20 }}>
+                            <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Weekly Availability</h3>
+                            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: "0.82rem" }}>
+                                <thead>
+                                    <tr>
+                                        <th style={{ padding: "8px 10px", color: COLORS.textMuted, fontWeight: 600, textAlign: "left" }}>Day</th>
+                                        {slots.map((s) => <th key={s} style={{ padding: "8px 10px", color: COLORS.textMuted, fontWeight: 600 }}>{s}</th>)}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {days.map((d) => (
+                                        <tr key={d}>
+                                            <td style={{ padding: "6px 10px", fontWeight: 600, color: COLORS.text }}>{d}</td>
+                                            {slots.map((s) => {
+                                                const active = (form.availability[d] || []).includes(s);
+                                                return (
+                                                    <td key={s} style={{ padding: "6px 10px", textAlign: "center" }}>
+                                                        <button onClick={() => toggleAvail(d, s)}
+                                                            style={{ width: 28, height: 28, borderRadius: 6, border: `1.5px solid ${active ? COLORS.primary : COLORS.border}`, background: active ? COLORS.primary : COLORS.surface, cursor: "pointer", fontSize: 14, color: active ? COLORS.white : "transparent" }}>✓</button>
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                            {saved && <span style={{ color: COLORS.accent, alignSelf: "center", fontSize: "0.85rem", fontWeight: 600 }}>✓ Saved!</span>}
+                            <button
+    onClick={async () => {
+        setError("");
+        const res = await fetch("/volunteer/profile", {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({
+                bio: form.bio,
+                location: form.location,
+                country: form.country,
+                availability: form.availability,
+                skills: form.skills,
+               
+            }),
+        });
+        if (res.ok) {
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2500);
+        } else {
+            setError("Failed to save profile.");
+        }
+    }}
+    style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+    Save Profile
+</button>
+                     
+                            
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── ENGAGEMENTS PAGE ──────────────────────────────────────────────────────────
+function LogHoursModal({ engagement, onClose, onSaved }) {
+    const [hours, setHours] = useState("");
+    const [note, setNote] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+
+    const handleSubmit = async () => {
+        if (!hours || hours < 1) {
+            setError("Please enter valid hours.");
+            return;
+        }
+        setSaving(true);
+        const res = await fetch(`/engagements/${engagement.id}/log-hours`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ hours: parseInt(hours), note }),
+        });
+        setSaving(false);
+        if (res.ok) {
+            onSaved();
+        } else {
+            const data = await res.json();
+            setError(data.error || "Failed to log hours.");
+        }
+    };
+
+    return (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+            <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 420, padding: 32 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                    <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.1rem", fontWeight: 700 }}>Log Hours</h2>
+                    <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: COLORS.textMuted }}>✕</button>
+                </div>
+
+                <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", marginBottom: 20 }}>
+                    Logging hours for <strong style={{ color: COLORS.text }}>{engagement.opportunity?.title}</strong>. Your coordinator will approve them.
+                </p>
+
+                {error && (
+                    <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.83rem", marginBottom: 14 }}>{error}</div>
+                )}
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>Hours *</label>
+                    <input
+                        type="number"
+                        value={hours}
+                        onChange={e => setHours(e.target.value)}
+                        placeholder="e.g. 4"
+                        min={1} max={24}
+                        style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                    />
+                </div>
+
+                <div style={{ marginBottom: 24 }}>
+                    <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>Note (optional)</label>
+                    <textarea
+                        value={note}
+                        onChange={e => setNote(e.target.value)}
+                        placeholder="What did you work on today?"
+                        rows={3}
+                        style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box", resize: "vertical" }}
+                    />
+                </div>
+
+                <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                    <button onClick={onClose}
+                        style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                        Cancel
+                    </button>
+                    <button onClick={handleSubmit} disabled={saving}
+                        style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: saving ? 0.7 : 1 }}>
+                        {saving ? "Submitting..." : "Submit Hours"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function EngagementsPage() {
+    const [loggingHours, setLoggingHours] = useState(null);
+    const [engagements, setEngagements] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [feedbackEngagement, setFeedbackEngagement] = useState(null);
+
+    const fetchEngagements = () => {
+        fetch("/engagements/my", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setEngagements(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    };
+
+    useEffect(() => { fetchEngagements(); }, []);
+
+    const handleWithdraw = async (id) => {
+        if (!confirm("Withdraw from this engagement?")) return;
+        await fetch(`/engagements/${id}/withdraw`, {
+            method: "PATCH",
+            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
+        });
+        setEngagements(e => e.map(x => x.id === id ? { ...x, status: "withdrawn" } : x));
+    };
+
+    if (feedbackEngagement) return <FeedbackPage engagement={feedbackEngagement} onBack={() => { setFeedbackEngagement(null); fetchEngagements(); }} />;
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+
+            {loggingHours && (
+                <LogHoursModal
+                    engagement={loggingHours}
+                    onClose={() => setLoggingHours(null)}
+                    onSaved={() => {
+                        setLoggingHours(null);
+                        fetchEngagements();
+                    }}
+                />
+            )}
+
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>My Engagements</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Track your active and past volunteer work</p>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : engagements.length === 0 ? (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 48, textAlign: "center" }}>
+                        <div style={{ fontSize: 40, marginBottom: 12 }}>📋</div>
+                        <p style={{ color: COLORS.textMuted }}>No engagements yet. Apply to an opportunity to get started!</p>
+                    </div>
+                ) : (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                            <thead>
+                                <tr style={{ background: COLORS.surface }}>
+                                    {["Opportunity", "NGO", "Status", "Hours", "Applied", "Actions"].map(h => (
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {engagements.map(e => (
+                                    <tr key={e.id} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
+                                        <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.text }}>{e.opportunity?.title}</td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{e.opportunity?.ngo?.org_name}</td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>{e.status}</span>
+                                        </td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>{e.hours_logged || 0}h</td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{e.applied_at?.slice(0, 10)}</td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+
+                                                {/* Active status actions */}
+                                                {e.status === "active" && (
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                                        <button
+                                                            onClick={() => setLoggingHours(e)}
+                                                            disabled={e.hours_status === "pending"}
+                                                            style={{ padding: "5px 12px", background: e.hours_status === "pending" ? COLORS.lighter : COLORS.surface, color: e.hours_status === "pending" ? COLORS.primary : COLORS.textMuted, border: `1px solid ${COLORS.border}`, borderRadius: 7, fontSize: "0.78rem", cursor: e.hours_status === "pending" ? "default" : "pointer", fontFamily: "inherit" }}>
+                                                            {e.hours_status === "pending" ? "⏳ Pending approval" : "Log Hours"}
+                                                        </button>
+                                                        {e.hours_status === "approved" && (
+                                                            <span style={{ fontSize: "0.72rem", color: COLORS.accent }}>✓ {e.hours_logged}h approved</span>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Completed status actions */}
+                                                {e.status === "completed" && (
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                                        {e.ngo_rating && (
+                                                            <div>
+                                                                <div style={{ fontSize: "0.72rem", color: COLORS.textMuted }}>NGO rated you</div>
+                                                                <div style={{ color: "#F39C12", fontSize: "0.82rem" }}>{"★".repeat(e.ngo_rating)}</div>
+                                                            </div>
+                                                        )}
+                                                        {!e.volunteer_rating ? (
+                                                            <button onClick={() => setFeedbackEngagement(e)}
+                                                                style={{ padding: "4px 10px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 7, fontSize: "0.75rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                                                Rate NGO
+                                                            </button>
+                                                        ) : (
+                                                            <div>
+                                                                <div style={{ fontSize: "0.72rem", color: COLORS.textMuted }}>Your rating</div>
+                                                                <div style={{ color: "#F39C12", fontSize: "0.82rem" }}>{"★".repeat(e.volunteer_rating)}</div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {/* Withdraw button */}
+                                                {["applied", "accepted", "briefed"].includes(e.status) && (
+                                                    <button onClick={() => handleWithdraw(e.id)}
+                                                        style={{ padding: "5px 12px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 7, fontSize: "0.78rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                                        Withdraw
+                                                    </button>
+                                                )}
+
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── FEEDBACK PAGE ─────────────────────────────────────────────────────────────
+
+function FeedbackPage({ engagement, onBack }) {
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState("");
+    const [hover, setHover] = useState(0);
+    const [submitted, setSubmitted] = useState(false);
+
+    if (submitted) {
+        return (
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: COLORS.surface }}>
+                <div style={{ fontSize: 56, marginBottom: 16 }}>🎉</div>
+                <h2 style={{ color: COLORS.dark, margin: "0 0 8px" }}>Feedback Submitted!</h2>
+                <p style={{ color: COLORS.textMuted }}>Thank you for rating your experience with {engagement?.ngo}.</p>
+                <button onClick={onBack} style={{ marginTop: 20, padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Back to Engagements</button>
+            </div>
+        );
+    }
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <button onClick={onBack} style={{ background: "none", border: "none", color: COLORS.primary, cursor: "pointer", fontFamily: "inherit", fontSize: "0.9rem", fontWeight: 600 }}>← Back</button>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 28, maxWidth: 540 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
+                        <div style={{ width: 44, height: 44, borderRadius: 12, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>👤</div>
+                        <div>
+                            <div style={{ fontWeight: 600, fontSize: "0.9rem", color: COLORS.text }}>{engagement?.title}</div>
+                            <div style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{engagement?.ngo} · {new Date().toLocaleDateString()}</div>
+                        </div>
+                    </div>
+                    <div style={{ marginBottom: 24 }}>
+                        <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>Rate this engagement *</label>
+                        <div style={{ display: "flex", gap: 8 }}>
+                            {[1, 2, 3, 4, 5].map((star) => (
+                                <button key={star} onClick={() => setRating(star)} onMouseEnter={() => setHover(star)} onMouseLeave={() => setHover(0)}
+                                    style={{ fontSize: 32, background: "none", border: "none", cursor: "pointer", color: star <= (hover || rating) ? "#F39C12" : COLORS.border, padding: "0 2px" }}>★</button>
+                            ))}
+                        </div>
+                        {rating > 0 && <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, marginTop: 4 }}>{["", "Poor", "Fair", "Good", "Very Good", "Excellent"][rating]}</div>}
+                    </div>
+                    <div style={{ marginBottom: 20 }}>
+                        <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>Your Feedback</label>
+                        <textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Share your honest opinions..." rows={4}
+                            style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box", resize: "vertical" }} />
+                    </div>
+                    <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                        <button onClick={onBack} style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Discard</button>
+                        <button disabled={rating === 0} onClick={async () => {
+                          const res = await fetch(`/engagements/${engagement?.id}/feedback`, {
+                          method: "POST",
+                          headers: {
+                          "Content-Type": "application/json",
+                          "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                           },
+                          body: JSON.stringify({
+                          rating,
+                          comment,
+                          type: "volunteer",
+                          }),
+                          });
+                          if (res.ok) setSubmitted(true);
+                          else alert("Failed to submit feedback.");
+                          }}
+                            style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: rating === 0 ? 0.5 : 1 }}>
+                            Submit Feedback
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── PASSPORT PAGE ─────────────────────────────────────────────────────────────
+function PassportPage({ user }) {
+    const [passport, setPassport] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch(`/volunteer/passport/${user?.id}`, { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setPassport(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    if (loading) return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: COLORS.surface }}>
+            <div style={{ color: COLORS.textMuted }}>Loading passport...</div>
+        </div>
+    );
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Volunteer Passport</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Your verified record of service</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                {/* Passport Card */}
+                <div style={{ background: `linear-gradient(135deg, ${COLORS.dark} 0%, ${COLORS.primary} 100%)`, borderRadius: 14, padding: 28, color: COLORS.white, marginBottom: 20 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                        <div>
+                            <div style={{ opacity: 0.65, fontSize: "0.75rem", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 6 }}>VolunteerLink EA · Volunteer Passport</div>
+                            <h2 style={{ margin: "0 0 4px", fontSize: "1.4rem" }}>{passport?.name || user?.name}</h2>
+                            <div style={{ opacity: 0.75, fontSize: "0.85rem" }}>
+                                {passport?.location ? `${passport.location}, ` : ""}{passport?.country}
+                            </div>
+                        </div>
+                        <div style={{ fontSize: 48, opacity: 0.8 }}>🎖</div>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginTop: 24, borderTop: "1px solid rgba(255,255,255,0.2)", paddingTop: 20 }}>
+                        {[
+                            { label: "Total Hours", value: passport?.hours_logged || 0 },
+                            { label: "Placements", value: passport?.placements || 0 },
+                            { label: "Avg Rating", value: passport?.avg_rating ? `${passport.avg_rating}★` : "—" },
+                            { label: "Reliability", value: passport?.reliability ? `${passport.reliability}%` : "—" },
+                        ].map((s) => (
+                            <div key={s.label} style={{ textAlign: "center" }}>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 800 }}>{s.value}</div>
+                                <div style={{ opacity: 0.65, fontSize: "0.75rem" }}>{s.label}</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                    {/* NGOs Served */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Organisations Served</h3>
+                        {passport?.ngos_served?.length > 0 ? (
+                            passport.ngos_served.map(org => (
+                                <div key={org} style={{ padding: "8px 0", borderBottom: `1px solid ${COLORS.border}`, fontSize: "0.85rem", color: COLORS.text }}>
+                                    🏢 {org}
+                                </div>
+                            ))
+                        ) : (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No organisations served yet.</p>
+                        )}
+                    </div>
+
+                    {/* Bio */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>About</h3>
+                        {passport?.bio ? (
+                            <p style={{ margin: 0, color: COLORS.text, fontSize: "0.88rem", lineHeight: 1.7 }}>{passport.bio}</p>
+                        ) : (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No bio added yet. Update your profile to add one.</p>
+                        )}
+                    </div>
+
+                    {/* Placement History */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, gridColumn: "1 / -1" }}>
+                        <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Placement History</h3>
+                        {passport?.engagements?.length > 0 ? (
+                            passport.engagements.map((e, i) => (
+                                <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                    <div style={{ width: 28, height: 28, borderRadius: "50%", background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.8rem", fontWeight: 700, color: COLORS.primary, flexShrink: 0 }}>{i + 1}</div>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ fontWeight: 600, fontSize: "0.88rem", color: COLORS.text }}>{e.opportunity?.title}</div>
+                                        <div style={{ color: COLORS.textMuted, fontSize: "0.78rem" }}>{e.opportunity?.ngo?.org_name} · {e.hours_logged || 0}h logged</div>
+                                    </div>
+                                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                                        <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>{e.status}</span>
+                                        {e.ngo_rating && (
+                                            <span style={{ color: "#F39C12", fontSize: "0.78rem" }}>{"★".repeat(e.ngo_rating)}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
+                                No placements yet. Apply to opportunities to build your passport!
+                            </p>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── NGO APPLICATION PAGE ─────────────────────────────────────────────────────────────
+function NgoRatingForm({ engagement, onDone }) {
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState("");
+    const [hover, setHover] = useState(0);
+    const [saving, setSaving] = useState(false);
+
+    const handleSubmit = async () => {
+        if (rating === 0) return;
+        setSaving(true);
+        const res = await fetch(`/engagements/${engagement.id}/feedback`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ rating, comment, type: "ngo" }),
+        });
+        setSaving(false);
+        if (res.ok) onDone();
+        else alert("Failed to submit rating.");
+    };
+
+    return (
+        <div>
+            <div style={{ marginBottom: 16 }}>
+                <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>Rating *</label>
+                <div style={{ display: "flex", gap: 8 }}>
+                    {[1, 2, 3, 4, 5].map(star => (
+                        <button key={star} onClick={() => setRating(star)}
+                            onMouseEnter={() => setHover(star)} onMouseLeave={() => setHover(0)}
+                            style={{ fontSize: 32, background: "none", border: "none", cursor: "pointer", color: star <= (hover || rating) ? "#F39C12" : COLORS.border, padding: "0 2px" }}>★</button>
+                    ))}
+                </div>
+                {rating > 0 && <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, marginTop: 4 }}>{["", "Poor", "Fair", "Good", "Very Good", "Excellent"][rating]}</div>}
+            </div>
+            <div style={{ marginBottom: 20 }}>
+                <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>Comments</label>
+                <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Share your experience with this volunteer..." rows={3}
+                    style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box", resize: "vertical" }} />
+            </div>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button disabled={rating === 0 || saving} onClick={handleSubmit}
+                    style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: rating === 0 ? 0.5 : 1 }}>
+                    {saving ? "Submitting..." : "Submit Rating"}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function NgoApplicationsPage() {
+    const [ratingEngagement, setRatingEngagement] = useState(null);
+    const [applications, setApplications] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [viewingPassport, setViewingPassport] = useState(null);
+    const [passportLoading, setPassportLoading] = useState(false);
+
+    const fetchPassport = async (userId) => {
+        setPassportLoading(true);
+        setViewingPassport({});
+        const res = await fetch(`/volunteer/passport/${userId}`, {
+            headers: { "Accept": "application/json" }
+        });
+        const data = await res.json();
+        setViewingPassport(data);
+        setPassportLoading(false);
+    };
+
+    const fetchApplications = () => {
+        fetch("/engagements/ngo", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setApplications(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    };
+
+    useEffect(() => { fetchApplications(); }, []);
+
+    const updateStatus = async (id, status) => {
+        await fetch(`/engagements/${id}/status`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ status }),
+        });
+        fetchApplications();
+    };
+
+    const statusColor = {
+        applied: COLORS.textMuted,
+        accepted: COLORS.accent,
+        rejected: COLORS.danger,
+        active: COLORS.primary,
+        completed: COLORS.primary
+    };
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+
+            {/* Passport Modal */}
+            {viewingPassport && (
+                <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+                    <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 560, maxHeight: "90vh", overflowY: "auto", padding: 32 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+                            <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.1rem", fontWeight: 700 }}>Volunteer Passport</h2>
+                            <button onClick={() => setViewingPassport(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: COLORS.textMuted }}>✕</button>
+                        </div>
+                        {passportLoading ? (
+                            <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                        ) : (
+                            <>
+                                <div style={{ background: `linear-gradient(135deg, ${COLORS.dark} 0%, ${COLORS.primary} 100%)`, borderRadius: 12, padding: 24, color: COLORS.white, marginBottom: 20 }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                        <div>
+                                            <div style={{ opacity: 0.65, fontSize: "0.72rem", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 4 }}>VolunteerLink EA · Passport</div>
+                                            <h3 style={{ margin: "0 0 4px", fontSize: "1.2rem" }}>{viewingPassport.name}</h3>
+                                            <div style={{ opacity: 0.75, fontSize: "0.82rem" }}>{viewingPassport.location ? `${viewingPassport.location}, ` : ""}{viewingPassport.country}</div>
+                                        </div>
+                                        <div style={{ fontSize: 36, opacity: 0.8 }}>🎖</div>
+                                    </div>
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginTop: 20, borderTop: "1px solid rgba(255,255,255,0.2)", paddingTop: 16 }}>
+                                        {[
+                                            { label: "Hours", value: viewingPassport.hours_logged || 0 },
+                                            { label: "Placements", value: viewingPassport.placements || 0 },
+                                            { label: "Avg rating", value: viewingPassport.avg_rating ? `${viewingPassport.avg_rating}★` : "—" },
+                                            { label: "Reliability", value: viewingPassport.reliability ? `${viewingPassport.reliability}%` : "—" },
+                                        ].map(s => (
+                                            <div key={s.label} style={{ textAlign: "center" }}>
+                                                <div style={{ fontSize: "1.3rem", fontWeight: 700 }}>{s.value}</div>
+                                                <div style={{ opacity: 0.65, fontSize: "0.72rem" }}>{s.label}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                {viewingPassport.bio && (
+                                    <div style={{ marginBottom: 16 }}>
+                                        <div style={{ fontSize: "0.78rem", color: COLORS.textMuted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>About</div>
+                                        <p style={{ margin: 0, fontSize: "0.85rem", color: COLORS.text, lineHeight: 1.6 }}>{viewingPassport.bio}</p>
+                                    </div>
+                                )}
+                                {viewingPassport.ngos_served?.length > 0 && (
+                                    <div style={{ marginBottom: 16 }}>
+                                        <div style={{ fontSize: "0.78rem", color: COLORS.textMuted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>Organisations served</div>
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                            {viewingPassport.ngos_served.map(org => (
+                                                <span key={org} style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.78rem", fontWeight: 600, padding: "3px 10px", borderRadius: 20 }}>{org}</span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {viewingPassport.engagements?.length > 0 && (
+                                    <div>
+                                        <div style={{ fontSize: "0.78rem", color: COLORS.textMuted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>Placement history</div>
+                                        {viewingPassport.engagements.map((e, i) => (
+                                            <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                                <div style={{ width: 24, height: 24, borderRadius: "50%", background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.75rem", fontWeight: 700, color: COLORS.primary, flexShrink: 0 }}>{i + 1}</div>
+                                                <div style={{ flex: 1 }}>
+                                                    <div style={{ fontWeight: 600, fontSize: "0.85rem", color: COLORS.text }}>{e.opportunity?.title}</div>
+                                                    <div style={{ color: COLORS.textMuted, fontSize: "0.75rem" }}>{e.opportunity?.ngo?.org_name} · {e.hours_logged || 0}h</div>
+                                                </div>
+                                                <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.7rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>{e.status}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Rate Volunteer Modal */}
+            {ratingEngagement && (
+                <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+                    <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 460, padding: 32 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                            <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.1rem", fontWeight: 700 }}>Rate Volunteer</h2>
+                            <button onClick={() => setRatingEngagement(null)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: COLORS.textMuted }}>✕</button>
+                        </div>
+                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", marginBottom: 20 }}>
+                            Rating <strong style={{ color: COLORS.text }}>{ratingEngagement.volunteer?.user?.name}</strong> for <strong style={{ color: COLORS.text }}>{ratingEngagement.opportunity?.title}</strong>
+                        </p>
+                        <NgoRatingForm engagement={ratingEngagement} onDone={() => { setRatingEngagement(null); fetchApplications(); }} />
+                    </div>
+                </div>
+            )}
+
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Applications</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Review and manage volunteer applications</p>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : applications.length === 0 ? (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 48, textAlign: "center" }}>
+                        <div style={{ fontSize: 40, marginBottom: 12 }}>📥</div>
+                        <p style={{ color: COLORS.textMuted }}>No applications yet. Publish an opportunity to start receiving applications.</p>
+                    </div>
+                ) : (
+                    <div style={{ display: "grid", gap: 16 }}>
+                        {applications.map(app => (
+                            <div key={app.id} style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                                            <div style={{ width: 36, height: 36, borderRadius: "50%", background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 700, color: COLORS.primary }}>
+                                                {app.volunteer?.user?.name?.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div>
+                                                <div onClick={() => fetchPassport(app.volunteer?.user_id)}
+                                                    style={{ fontWeight: 700, fontSize: "0.92rem", color: COLORS.primary, cursor: "pointer", textDecoration: "underline" }}>
+                                                    {app.volunteer?.user?.name}
+                                                </div>
+                                                <div style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{app.volunteer?.user?.email}</div>
+                                            </div>
+                                            <span style={{ marginLeft: 8, background: COLORS.lighter, color: statusColor[app.status] || COLORS.textMuted, fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20, border: `1px solid ${COLORS.border}` }}>{app.status}</span>
+                                        </div>
+                                        <div style={{ fontSize: "0.82rem", color: COLORS.textMuted, marginLeft: 46 }}>
+                                            Applied for: <strong style={{ color: COLORS.text }}>{app.opportunity?.title}</strong> · {app.applied_at?.slice(0, 10)}
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginLeft: 16, flexShrink: 0, alignItems: "flex-end" }}>
+
+                                        {/* Hours pending approval */}
+                                        {app.hours_status === "pending" && (
+                                            <div style={{ display: "flex", alignItems: "center", gap: 8, background: COLORS.lighter, borderRadius: 8, padding: "6px 10px" }}>
+                                                <span style={{ fontSize: "0.75rem", color: COLORS.primary, fontWeight: 600, flex: 1 }}>
+                                                    ⏳ {app.hours_pending}h — {app.hours_note || "No note"}
+                                                </span>
+                                                <button onClick={async () => {
+                                                    await fetch(`/engagements/${app.id}/reject-hours`, {
+                                                        method: "PATCH",
+                                                        headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
+                                                    });
+                                                    fetchApplications();
+                                                }} style={{ padding: "3px 8px", background: "transparent", color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 5, fontSize: "0.72rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                                    ✕
+                                                </button>
+                                                <button onClick={async () => {
+                                                    await fetch(`/engagements/${app.id}/approve-hours`, {
+                                                        method: "PATCH",
+                                                        headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
+                                                    });
+                                                    fetchApplications();
+                                                }} style={{ padding: "3px 8px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 5, fontSize: "0.72rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                                    ✓
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {/* Status action buttons */}
+                                        <div style={{ display: "flex", gap: 8 }}>
+                                            {app.status === "applied" && (
+                                                <>
+                                                    <button onClick={() => updateStatus(app.id, "rejected")}
+                                                        style={{ padding: "6px 14px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                        Reject
+                                                    </button>
+                                                    <button onClick={() => updateStatus(app.id, "accepted")}
+                                                        style={{ padding: "6px 14px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                        Accept
+                                                    </button>
+                                                </>
+                                            )}
+                                            {app.status === "accepted" && (
+                                                <button onClick={() => updateStatus(app.id, "active")}
+                                                    style={{ padding: "6px 14px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                    Mark Active
+                                                </button>
+                                            )}
+                                            {app.status === "active" && (
+                                                <button onClick={() => updateStatus(app.id, "completed")}
+                                                    style={{ padding: "6px 14px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                    Mark Completed
+                                                </button>
+                                            )}
+                                            {app.status === "completed" && !app.ngo_rating && (
+                                                <button onClick={() => setRatingEngagement(app)}
+                                                    style={{ padding: "6px 14px", background: COLORS.lighter, color: COLORS.primary, border: `1px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                    Rate Volunteer
+                                                </button>
+                                            )}
+                                            {app.status === "completed" && app.ngo_rating && (
+                                                <div style={{ textAlign: "right" }}>
+                                                    <div style={{ fontSize: "0.72rem", color: COLORS.textMuted }}>You rated</div>
+                                                    <div style={{ color: "#F39C12", fontSize: "0.85rem" }}>{"★".repeat(app.ngo_rating)}</div>
+                                                    {app.volunteer_rating && (
+                                                        <div style={{ marginTop: 6 }}>
+                                                            <div style={{ fontSize: "0.72rem", color: COLORS.textMuted }}>Volunteer rated you</div>
+                                                            <div style={{ color: "#F39C12", fontSize: "0.85rem" }}>{"★".repeat(app.volunteer_rating)}</div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+// ── IMPACT DASHBOARD ──────────────────────────────────────────────────────────
+
+function ImpactDashboard() {
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Impact Dashboard</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Data for funder reporting and programme review</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16 }}>
+                    <StatCard icon="⏱" label="Total Hours" value="0" color={COLORS.light} />
+                    <StatCard icon="👥" label="Unique Volunteers" value="0" color="#D6F5E4" />
+                    <StatCard icon="📌" label="Projects Completed" value="0" color="#EBF5EB" />
+                    <StatCard icon="🌍" label="Communities Reached" value="0" color={COLORS.light} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── ROOT ──────────────────────────────────────────────────────────────────────
+
+export default function Dashboard() {
+    const { auth } = usePage().props;
+    const user = auth.user;
+    const [page, setPage] = useState("dashboard");
+
+    const renderPage = () => {
+        switch (page) {
+            case "dashboard": return user?.role === 'ngo' ? <NgoDashboard user={user} setPage={setPage} /> : <VolunteerDashboard user={user} />;
+            case "opportunities": return user?.role === 'ngo' ? <NgoOpportunitiesPage /> : <VolunteerOpportunitiesPage />;
+            case "profile": return user?.role === 'ngo' ? <NgoProfilePage user={user} /> : <ProfilePage user={user} />;
+            case "engagements": return <EngagementsPage />;
+            case "passport": return <PassportPage user={user} />;
+            case "impact": return <ImpactDashboard />;
+            case "applications": return <NgoApplicationsPage />;
+            default: return user?.role === 'ngo' ? <NgoDashboard user={user} /> : <VolunteerDashboard user={user} />;
+        }
+    };
+
+    return (
+        <div style={{ display: "flex", minHeight: "100vh", fontFamily: "'Inter', system-ui, sans-serif" }}>
+            <Sidebar page={page} setPage={setPage} />
+            <main style={{ marginLeft: 230, flex: 1, minHeight: "100vh" }}>
+                {renderPage()}
+            </main>
+        </div>
+    );
+}
