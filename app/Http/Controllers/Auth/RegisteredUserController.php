@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -56,7 +57,7 @@ class RegisteredUserController extends Controller
             return redirect(route('dashboard', absolute: false));
 
         } catch (\Exception $e) {
-            \Log::error('Registration failed: ' . $e->getMessage());
+            Log::error('Registration failed: ' . $e->getMessage());
             return back()->withErrors(['email' => 'Registration failed: ' . $e->getMessage()]);
         }
     }

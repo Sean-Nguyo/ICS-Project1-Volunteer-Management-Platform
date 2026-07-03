@@ -25,19 +25,25 @@ function Sidebar({ page, setPage }) {
     const { auth } = usePage().props;
     const user = auth.user;
 
-    const navItems = user?.role === 'ngo' ? [
-        { id: "dashboard", icon: "⊞", label: "Dashboard" },
-        { id: "opportunities", icon: "📌", label: "My Opportunities" },
-        { id: "applications", icon: "📥", label: "Applications" },
-        { id: "impact", icon: "📊", label: "Impact Dashboard" },
-        { id: "profile", icon: "🏢", label: "NGO Profile" },
-    ] : [
-        { id: "dashboard", icon: "⊞", label: "Dashboard" },
-        { id: "opportunities", icon: "🌿", label: "Opportunities" },
-        { id: "engagements", icon: "📋", label: "Engagements" },
-        { id: "profile", icon: "👤", label: "My Profile" },
-        { id: "passport", icon: "🎖", label: "My Passport" },
-    ];
+    const navItems = user?.role === 'admin' ? [
+        { id: "dashboard",    icon: "⊞",  label: "Overview" },
+        { id: "users",        icon: "👥",  label: "User Management" },
+        { id: "verification", icon: "✅",  label: "NGO Verification" },
+        { id: "audit",        icon: "📋",  label: "Audit Trail" },
+        { id: "analytics",    icon: "📊",  label: "Platform Analytics" },
+                ] : user?.role === 'ngo' ? [
+        { id: "dashboard",    icon: "⊞",  label: "Dashboard" },
+        { id: "opportunities",icon: "📌",  label: "My Opportunities" },
+        { id: "applications", icon: "📥",  label: "Applications" },
+        { id: "impact",       icon: "📊",  label: "Impact Dashboard" },
+        { id: "profile",      icon: "🏢",  label: "NGO Profile" },
+                ] : [
+        { id: "dashboard",    icon: "⊞",  label: "Dashboard" },
+        { id: "opportunities",icon: "🌿",  label: "Opportunities" },
+        { id: "engagements",  icon: "📋",  label: "Engagements" },
+        { id: "profile",      icon: "👤",  label: "My Profile" },
+        { id: "passport",     icon: "🎖",  label: "My Passport" },
+                ];
 
     return (
         <aside style={{ width: 230, minHeight: "100vh", background: COLORS.dark, display: "flex", flexDirection: "column", flexShrink: 0, position: "fixed", top: 0, left: 0, bottom: 0 }}>
@@ -62,7 +68,7 @@ function Sidebar({ page, setPage }) {
                     </div>
                     <div>
                         <div style={{ color: COLORS.white, fontSize: "0.82rem", fontWeight: 600 }}>{user?.name}</div>
-                        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.7rem" }}>{user?.role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'}</div>
+                        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "0.7rem" }}>{user?.role === 'ngo' ? 'NGO Coordinator' : user?.role === 'admin' ? 'Administrator' : 'Volunteer'}</div>
                     </div>
                 </div>
             </div>
@@ -574,7 +580,6 @@ function VolunteerDashboard({ user }) {
                     ))}
                 </div>
 
-                
                     <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
                         <h3 style={{ margin: "0 0 14px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent engagements</h3>
                         {loading ? (
@@ -596,8 +601,121 @@ function VolunteerDashboard({ user }) {
                         )}
                     </div>
 
-                    
-                
+
+
+            </div>
+        </div>
+    );
+}
+
+//ADMIN DASHBOARD
+function AdminDashboard({ user, setPage }) {
+    const [viewingPassport, setViewingPassport] = useState(null);
+    const [passportLoading, setPassportLoading] = useState(false);
+    const [stats, setStats] = useState({
+        flagged_accounts: 0,
+        pending_reviews: 0,
+        organizations_verified: 0,
+        hours_logged: 0,
+    });
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/admin/dashboard-stats", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setStats(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const updateStatus = async (id, status) => {
+        await fetch(`/engagements/${id}/status`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ status }),
+        });
+        setStats(s => ({
+            ...s,
+            pending_reviews: s.pending_reviews - 1,
+            recent_reviews: s.recent_reviews.filter(a => a.id !== id),
+        }));
+    };
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Hello, {user?.name?.split(" ")[0]}</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Find all your administrative tools with ease</p>
+            </div>
+            <div style={{ padding: "24px 28px" }}>
+                {/* Stats */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>🌿</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.flagged_accounts}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Flagged User Accounts</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div onClick={() => setPage("applications")}
+                        style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)", cursor: "pointer" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#FFF3CD", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>📥</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.pending_reviews}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Pending Reviews</div>
+                                <div style={{ fontSize: "0.72rem", color: COLORS.accent, marginTop: 2 }}>Click to review →</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#D6F5E4", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>👥</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.organizations_verified}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Organizations Verified</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#EBF5EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>⏱</div>
+                            <div>
+                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.hours_logged}</div>
+                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Hours Logged</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Recent Applications */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                    <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Quick Access</h3>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                        {[
+                            { id: "users",        icon: "👥", label: "User Account Management", desc: "Suspend, delete or add administrators" },
+                            { id: "verification", icon: "✅", label: "NGO Verification",         desc: "Review and verify NGO profiles" },
+                            { id: "audit",        icon: "📋", label: "Audit Trail",              desc: "View all administrative actions" },
+                            { id: "analytics",    icon: "📊", label: "Platform Analytics",       desc: "Platform-wide statistics and health" },
+                        ].map(item => (
+                            <button key={item.id} onClick={() => setPage(item.id)}
+                                style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px", background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 10, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+                                <div style={{ width: 36, height: 36, borderRadius: 8, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{item.icon}</div>
+                                <div>
+                                    <div style={{ fontWeight: 600, fontSize: "0.86rem", color: COLORS.dark }}>{item.label}</div>
+                                    <div style={{ fontSize: "0.75rem", color: COLORS.textMuted, marginTop: 2 }}>{item.desc}</div>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
             </div>
         </div>
     );
@@ -666,7 +784,7 @@ function VolunteerOpportunitiesPage() {
                         <div style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{selected.ngo.sector || "NGO"} · {selected.ngo.location || selected.ngo.country}</div>
                         </div>
                         </div>
-                        
+
                         <div style={{ display: "flex", gap: 16, alignItems: "center", fontSize: "0.78rem", color: COLORS.textMuted }}>
                         {selected.ngo_volunteers_count > 0 && <span>👥 {selected.ngo_volunteers_count} volunteers engaged</span>}
                         {selected.ngo.website && <a href={selected.ngo.website} target="_blank" rel="noreferrer" style={{ color: COLORS.primary, fontWeight: 600, textDecoration: "none" }}>Visit website →</a>}
@@ -1063,7 +1181,7 @@ function ProfilePage({ user }) {
                 country: form.country,
                 availability: form.availability,
                 skills: form.skills,
-               
+
             }),
         });
         if (res.ok) {
@@ -1076,8 +1194,8 @@ function ProfilePage({ user }) {
     style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
     Save Profile
 </button>
-                     
-                            
+
+
                         </div>
                     </div>
                 </div>
@@ -1799,21 +1917,724 @@ function NgoApplicationsPage() {
         </div>
     );
 }
-// ── IMPACT DASHBOARD ──────────────────────────────────────────────────────────
 
+// ── IMPACT DASHBOARD ──────────────────────────────────────────────────────────
 function ImpactDashboard() {
+    const [summary, setSummary] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/ngo/impact", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setSummary(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const barMax = summary?.monthly_hours?.length
+        ? Math.max(...summary.monthly_hours.map(m => m.hours), 1)
+        : 1;
+
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
             <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
                 <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Impact Dashboard</h1>
                 <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Data for funder reporting and programme review</p>
             </div>
+
             <div style={{ padding: "24px 28px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16 }}>
-                    <StatCard icon="⏱" label="Total Hours" value="0" color={COLORS.light} />
-                    <StatCard icon="👥" label="Unique Volunteers" value="0" color="#D6F5E4" />
-                    <StatCard icon="📌" label="Projects Completed" value="0" color="#EBF5EB" />
-                    <StatCard icon="🌍" label="Communities Reached" value="0" color={COLORS.light} />
+                {/* Headline stat cards */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 24 }}>
+                    {[
+                        { icon: "⏱", label: "Total Hours", value: loading ? "—" : summary?.total_volunteer_hours ?? 0, color: COLORS.light },
+                        { icon: "👥", label: "Volunteers Engaged", value: loading ? "—" : summary?.total_volunteers ?? 0, color: "#D6F5E4" },
+                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : summary?.total_beneficiaries ?? 0, color: "#EBF5EB" },
+                        { icon: "⭐", label: "Avg. Volunteer Rating", value: loading ? "—" : summary?.average_volunteer_rating ? `${summary.average_volunteer_rating}★` : "—", color: COLORS.light },
+                    ].map(s => (
+                        <StatCard key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
+                    ))}
+                </div>
+
+                {/* Monthly hours bar chart */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 20 }}>
+                    <h3 style={{ margin: "0 0 20px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Monthly Volunteer Hours</h3>
+                    {loading ? (
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                    ) : !summary?.monthly_hours?.length ? (
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>No data yet. Complete engagements to see trends here.</div>
+                    ) : (
+                        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 160, paddingBottom: 28, position: "relative" }}>
+                            {summary.monthly_hours.map((m, i) => {
+                                const barHeight = Math.max((m.hours / barMax) * 130, 4);
+                                return (
+                                    <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                                        <div style={{ fontSize: "0.7rem", color: COLORS.textMuted, fontWeight: 600 }}>{m.hours}</div>
+                                        <div
+                                            title={`${m.month}: ${m.hours} hours`}
+                                            style={{
+                                                width: "100%", height: barHeight,
+                                                background: COLORS.primary,
+                                                borderRadius: "4px 4px 0 0",
+                                                transition: "height 0.3s ease",
+                                                cursor: "default",
+                                            }}
+                                        />
+                                        <div style={{ fontSize: "0.68rem", color: COLORS.textMuted, textAlign: "center", lineHeight: 1.2 }}>
+                                            {m.month}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Two-column: top skills + beneficiaries by month */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+                    {/* Top skills utilised */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Top Skills Utilised</h3>
+                        {loading ? (
+                            <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
+                        ) : !summary?.top_skills_utilised || Object.keys(summary.top_skills_utilised).length === 0 ? (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No skill data available yet.</p>
+                        ) : (
+                            Object.entries(summary.top_skills_utilised).map(([skill, count]) => {
+                                const maxCount = Math.max(...Object.values(summary.top_skills_utilised), 1);
+                                const pct = Math.round((count / maxCount) * 100);
+                                return (
+                                    <div key={skill} style={{ marginBottom: 12 }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                                            <span style={{ fontSize: "0.82rem", color: COLORS.text, fontWeight: 500 }}>{skill}</span>
+                                            <span style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{count}×</span>
+                                        </div>
+                                        <div style={{ background: COLORS.surface, borderRadius: 6, height: 8, overflow: "hidden" }}>
+                                            <div style={{ width: `${pct}%`, height: "100%", background: COLORS.primary, borderRadius: 6 }} />
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+
+                    {/* Beneficiaries by month */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Beneficiaries by Month</h3>
+                        {loading ? (
+                            <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
+                        ) : !summary?.monthly_hours?.length ? (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No data yet.</p>
+                        ) : (
+                            <div style={{ overflowY: "auto", maxHeight: 180 }}>
+                                {summary.monthly_hours.map((m, i) => (
+                                    <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                        <span style={{ fontSize: "0.82rem", color: COLORS.text }}>{m.month}</span>
+                                        <div style={{ display: "flex", gap: 16 }}>
+                                            <span style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{m.hours}h</span>
+                                            <span style={{ fontSize: "0.78rem", color: COLORS.primary, fontWeight: 600 }}>
+                                                {m.beneficiaries ?? 0} reached
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Recent completed engagements table */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                    <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent Completed Engagements</h3>
+                    {loading ? (
+                        <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
+                    ) : !summary?.recent_completed?.length ? (
+                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
+                            No completed engagements yet.
+                        </p>
+                    ) : (
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                            <thead>
+                                <tr style={{ background: COLORS.surface }}>
+                                    {["Volunteer", "Opportunity", "Hours", "Rating", "Beneficiaries"].map(h => (
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {summary.recent_completed.map(e => (
+                                    <tr key={e.id} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
+                                        <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.text }}>{e.volunteer_name}</td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{e.opportunity_title}</td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>{e.hours_logged ?? 0}h</td>
+                                        <td style={{ padding: "12px 14px", color: "#F39C12" }}>
+                                            {e.volunteer_rating ? "★".repeat(e.volunteer_rating) : "—"}
+                                        </td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>
+                                            {e.impact_data?.beneficiaries_reached ?? "—"}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── ADMIN USER MANAGEMENT ─────────────────────────────────────────────────────
+function AdminUsersPage() {
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState("");
+    const [roleFilter, setRoleFilter] = useState("all");
+    const [confirmDelete, setConfirmDelete] = useState(null);
+    const [deleteInput, setDeleteInput] = useState("");
+
+    const fetchUsers = () => {
+        fetch("/admin/users", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setUsers(Array.isArray(data) ? data : data.data || []); setLoading(false); })
+            .catch(() => setLoading(false));
+    };
+
+    useEffect(() => { fetchUsers(); }, []);
+
+    const filtered = users.filter(u => {
+        const matchesSearch =
+            u.name?.toLowerCase().includes(search.toLowerCase()) ||
+            u.email?.toLowerCase().includes(search.toLowerCase());
+        const matchesRole = roleFilter === "all" || u.role === roleFilter;
+        return matchesSearch && matchesRole;
+    });
+
+    const suspend = async (user) => {
+        const reason = prompt(`Reason for suspending ${user.name}:`);
+        if (!reason) return;
+        await fetch(`/admin/users/${user.id}/suspend`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ reason }),
+        });
+        fetchUsers();
+    };
+
+    const unsuspend = async (user) => {
+        await fetch(`/admin/users/${user.id}/unsuspend`, {
+            method: "PATCH",
+            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+        });
+        fetchUsers();
+    };
+
+    const deleteUser = async () => {
+        if (deleteInput !== "DELETE") return;
+        await fetch(`/admin/users/${confirmDelete.id}`, {
+            method: "DELETE",
+            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+        });
+        setConfirmDelete(null);
+        setDeleteInput("");
+        fetchUsers();
+    };
+
+    const roleColors = {
+        volunteer: { bg: "#D6F5E4", color: COLORS.primary },
+        ngo: { bg: "#EBF5EB", color: COLORS.dark },
+        admin: { bg: COLORS.dark, color: COLORS.white },
+    };
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            {/* Delete Confirm Modal */}
+            {confirmDelete && (
+                <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+                    <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 440, padding: 32 }}>
+                        <h2 style={{ margin: "0 0 8px", color: COLORS.danger, fontSize: "1.1rem", fontWeight: 700 }}>⚠ Delete Account Permanently</h2>
+                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", marginBottom: 6 }}>
+                            You are about to permanently delete <strong style={{ color: COLORS.text }}>{confirmDelete.name}</strong>'s account. This cannot be undone.
+                        </p>
+                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", marginBottom: 16 }}>
+                            Type <strong>DELETE</strong> below to confirm:
+                        </p>
+                        <input
+                            value={deleteInput}
+                            onChange={e => setDeleteInput(e.target.value)}
+                            placeholder="Type DELETE"
+                            style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.danger}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box", marginBottom: 20 }}
+                        />
+                        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                            <button onClick={() => { setConfirmDelete(null); setDeleteInput(""); }}
+                                style={{ padding: "9px 20px", background: "transparent", color: COLORS.textMuted, border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.875rem", cursor: "pointer", fontFamily: "inherit" }}>
+                                Cancel
+                            </button>
+                            <button onClick={deleteUser} disabled={deleteInput !== "DELETE"}
+                                style={{ padding: "9px 20px", background: COLORS.danger, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: deleteInput !== "DELETE" ? 0.4 : 1 }}>
+                                Delete Account
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>User Management</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Manage all registered platform users</p>
+                </div>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                {/* Search and filter bar */}
+                <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
+                    <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+                        <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: COLORS.textMuted }}>🔍</span>
+                        <input
+                            value={search} onChange={e => setSearch(e.target.value)}
+                            placeholder="Search by name or email..."
+                            style={{ width: "100%", padding: "10px 14px 10px 36px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.white, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                        />
+                    </div>
+                    <select
+                        value={roleFilter} onChange={e => setRoleFilter(e.target.value)}
+                        style={{ padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.white, outline: "none", fontFamily: "inherit" }}>
+                        <option value="all">All Roles</option>
+                        <option value="volunteer">Volunteers</option>
+                        <option value="ngo">NGO Coordinators</option>
+                        <option value="admin">Administrators</option>
+                    </select>
+                </div>
+
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, overflow: "hidden" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                            <thead>
+                                <tr style={{ background: COLORS.surface }}>
+                                    {["Name / Email", "Role", "Status", "Joined", "Actions"].map(h => (
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filtered.map(u => (
+                                    <tr key={u.id} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <div style={{ fontWeight: 600, color: COLORS.text }}>{u.name}</div>
+                                            <div style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{u.email}</div>
+                                        </td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <span style={{ background: roleColors[u.role]?.bg || COLORS.light, color: roleColors[u.role]?.color || COLORS.dark, fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20 }}>
+                                                {u.role?.toUpperCase()}
+                                            </span>
+                                        </td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <span style={{ background: u.suspended_at ? "#FFF3CD" : "#D6F5E4", color: u.suspended_at ? "#856404" : COLORS.primary, fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20 }}>
+                                                {u.suspended_at ? "Suspended" : "Active"}
+                                            </span>
+                                        </td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.textMuted, fontSize: "0.8rem" }}>
+                                            {u.created_at?.slice(0, 10)}
+                                        </td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <div style={{ display: "flex", gap: 8 }}>
+                                                {u.suspended_at ? (
+                                                    <button onClick={() => unsuspend(u)}
+                                                        style={{ padding: "5px 12px", background: COLORS.surface, color: COLORS.primary, border: `1px solid ${COLORS.primary}`, borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                        Unsuspend
+                                                    </button>
+                                                ) : (
+                                                    <button onClick={() => suspend(u)}
+                                                        style={{ padding: "5px 12px", background: COLORS.surface, color: "#856404", border: "1px solid #856404", borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                        Suspend
+                                                    </button>
+                                                )}
+                                                <button onClick={() => { setConfirmDelete(u); setDeleteInput(""); }}
+                                                    style={{ padding: "5px 12px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {filtered.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} style={{ textAlign: "center", padding: 32, color: COLORS.textMuted }}>
+                                            No users match your search.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── ADMIN NGO VERIFICATION ────────────────────────────────────────────────────
+function AdminVerificationPage() {
+    const [pending, setPending] = useState([]);
+    const [verified, setVerified] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [tab, setTab] = useState("pending");
+
+    const fetchData = () => {
+        fetch("/admin/ngo-verification", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => {
+                setPending(data.pending || []);
+                setVerified(data.verified || []);
+                setLoading(false);
+            })
+            .catch(() => setLoading(false));
+    };
+
+    useEffect(() => { fetchData(); }, []);
+
+    const verify = async (ngo) => {
+        await fetch(`/admin/ngo-verification/${ngo.id}/verify`, {
+            method: "PATCH",
+            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+        });
+        fetchData();
+    };
+
+    const reject = async (ngo) => {
+        const reason = prompt("Reason for rejection:");
+        if (!reason) return;
+        await fetch(`/admin/ngo-verification/${ngo.id}/reject`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({ reason }),
+        });
+        fetchData();
+    };
+
+    const revoke = async (ngo) => {
+        if (!confirm(`Revoke verification for ${ngo.org_name}?`)) return;
+        await fetch(`/admin/ngo-verification/${ngo.id}/revoke`, {
+            method: "PATCH",
+            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+        });
+        fetchData();
+    };
+
+    const NgoCard = ({ ngo, actions }) => (
+        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: 10, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>🏢</div>
+                    <div>
+                        <div style={{ fontWeight: 700, fontSize: "0.95rem", color: COLORS.dark }}>{ngo.org_name}</div>
+                        <div style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{ngo.sector} · {ngo.location || ngo.country}</div>
+                    </div>
+                </div>
+                {ngo.description && (
+                    <p style={{ margin: "0 0 8px", fontSize: "0.82rem", color: COLORS.textMuted, lineHeight: 1.5 }}>
+                        {ngo.description.slice(0, 160)}{ngo.description.length > 160 ? "..." : ""}
+                    </p>
+                )}
+                <div style={{ fontSize: "0.76rem", color: COLORS.textMuted, display: "flex", gap: 16 }}>
+                    {ngo.website && <a href={ngo.website} target="_blank" rel="noreferrer" style={{ color: COLORS.primary }}>Website →</a>}
+                    {ngo.contact_email && <span>✉ {ngo.contact_email}</span>}
+                    {ngo.verified_at && <span>Verified: {ngo.verified_at.slice(0, 10)}</span>}
+                </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginLeft: 20, flexShrink: 0 }}>
+                {actions}
+            </div>
+        </div>
+    );
+
+    const tabStyle = (active) => ({
+        padding: "8px 20px", borderRadius: "8px 8px 0 0", border: "none", cursor: "pointer", fontFamily: "inherit",
+        fontWeight: 600, fontSize: "0.85rem",
+        background: active ? COLORS.white : "transparent",
+        color: active ? COLORS.primary : COLORS.textMuted,
+        borderBottom: active ? `2px solid ${COLORS.primary}` : "2px solid transparent",
+    });
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>NGO Verification</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Review and verify NGO organisation profiles</p>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "flex", gap: 4, marginBottom: 20, borderBottom: `2px solid ${COLORS.border}` }}>
+                    <button onClick={() => setTab("pending")} style={tabStyle(tab === "pending")}>
+                        Pending ({pending.length})
+                    </button>
+                    <button onClick={() => setTab("verified")} style={tabStyle(tab === "verified")}>
+                        Verified ({verified.length})
+                    </button>
+                </div>
+
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : tab === "pending" ? (
+                    pending.length === 0 ? (
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 48, textAlign: "center", color: COLORS.textMuted }}>
+                            <div style={{ fontSize: 40, marginBottom: 12 }}>✅</div>
+                            <p>All NGO profiles have been reviewed. Nothing pending.</p>
+                        </div>
+                    ) : (
+                        <div style={{ display: "grid", gap: 16 }}>
+                            {pending.map(ngo => (
+                                <NgoCard key={ngo.id} ngo={ngo} actions={
+                                    <>
+                                        <button onClick={() => reject(ngo)}
+                                            style={{ padding: "8px 16px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 8, fontSize: "0.82rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                            Reject
+                                        </button>
+                                        <button onClick={() => verify(ngo)}
+                                            style={{ padding: "8px 16px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.82rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                            Verify NGO ✓
+                                        </button>
+                                    </>
+                                } />
+                            ))}
+                        </div>
+                    )
+                ) : (
+                    verified.length === 0 ? (
+                        <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 48, textAlign: "center", color: COLORS.textMuted }}>
+                            <p>No verified NGOs yet.</p>
+                        </div>
+                    ) : (
+                        <div style={{ display: "grid", gap: 16 }}>
+                            {verified.map(ngo => (
+                                <NgoCard key={ngo.id} ngo={ngo} actions={
+                                    <button onClick={() => revoke(ngo)}
+                                        style={{ padding: "8px 16px", background: COLORS.surface, color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 8, fontSize: "0.82rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                        Revoke Verification
+                                    </button>
+                                } />
+                            ))}
+                        </div>
+                    )
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── ADMIN AUDIT TRAIL ─────────────────────────────────────────────────────────
+function AdminAuditPage() {
+    const [logs, setLogs] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState("");
+    const [typeFilter, setTypeFilter] = useState("all");
+
+    useEffect(() => {
+        fetch("/admin/audit", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setLogs(Array.isArray(data) ? data : data.data || []); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const actionColors = {
+        "Verified NGO":    { bg: "#D6F5E4", color: COLORS.primary },
+        "Rejected NGO":    { bg: "#FADBD8", color: COLORS.danger },
+        "Suspended User":  { bg: "#FFF3CD", color: "#856404" },
+        "Deleted User":    { bg: "#FADBD8", color: COLORS.danger },
+        "Added Admin":     { bg: "#D6EAF8", color: "#1A5276" },
+        "Unsuspended User":{ bg: "#D6F5E4", color: COLORS.primary },
+    };
+
+    const filtered = logs.filter(log => {
+        const matchesSearch =
+            log.actor_name?.toLowerCase().includes(search.toLowerCase()) ||
+            log.action?.toLowerCase().includes(search.toLowerCase()) ||
+            log.target?.toLowerCase().includes(search.toLowerCase());
+        const matchesType = typeFilter === "all" || log.action === typeFilter;
+        return matchesSearch && matchesType;
+    });
+
+    const actionTypes = [...new Set(logs.map(l => l.action))];
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Audit Trail</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Complete record of all administrative actions</p>
+                </div>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
+                    <div style={{ position: "relative", flex: 1, minWidth: 200 }}>
+                        <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: COLORS.textMuted }}>🔍</span>
+                        <input
+                            value={search} onChange={e => setSearch(e.target.value)}
+                            placeholder="Search actions, actors, or targets..."
+                            style={{ width: "100%", padding: "10px 14px 10px 36px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.white, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                        />
+                    </div>
+                    <select
+                        value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+                        style={{ padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.white, outline: "none", fontFamily: "inherit" }}>
+                        <option value="all">All Actions</option>
+                        {actionTypes.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                </div>
+
+                {loading ? (
+                    <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                ) : (
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, overflow: "hidden" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                            <thead>
+                                <tr style={{ background: COLORS.surface }}>
+                                    {["Timestamp", "Actor", "Action", "Target", "Reason"].map(h => (
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filtered.map((log, i) => {
+                                    const badge = actionColors[log.action] || { bg: COLORS.lighter, color: COLORS.textMuted };
+                                    return (
+                                        <tr key={log.id || i} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
+                                            <td style={{ padding: "12px 14px", color: COLORS.textMuted, fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                                                {log.created_at?.slice(0, 16).replace("T", " ")}
+                                            </td>
+                                            <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.text }}>{log.actor_name}</td>
+                                            <td style={{ padding: "12px 14px" }}>
+                                                <span style={{ background: badge.bg, color: badge.color, fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20 }}>
+                                                    {log.action}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{log.target}</td>
+                                            <td style={{ padding: "12px 14px", color: COLORS.textMuted, fontSize: "0.8rem" }}>
+                                                {log.reason || "—"}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {filtered.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} style={{ textAlign: "center", padding: 32, color: COLORS.textMuted }}>
+                                            No audit records match your search.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ── ADMIN PLATFORM ANALYTICS ──────────────────────────────────────────────────
+function AdminAnalyticsPage() {
+    const [summary, setSummary] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        fetch("/admin/analytics", { headers: { "Accept": "application/json" } })
+            .then(res => res.json())
+            .then(data => { setSummary(data); setLoading(false); })
+            .catch(() => setLoading(false));
+    }, []);
+
+    const barMax = summary?.registrations_over_time?.length
+        ? Math.max(...summary.registrations_over_time.map(m => m.count), 1)
+        : 1;
+
+    return (
+        <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
+                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Platform Analytics</h1>
+                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Platform-wide operational statistics</p>
+            </div>
+
+            <div style={{ padding: "24px 28px" }}>
+                {/* Platform-wide stat cards */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 24 }}>
+                    {[
+                        { icon: "👤", label: "Total Volunteers", value: loading ? "—" : summary?.total_volunteers ?? 0, color: COLORS.light },
+                        { icon: "🏢", label: "Registered NGOs", value: loading ? "—" : summary?.total_ngos ?? 0, color: "#D6F5E4" },
+                        { icon: "✅", label: "Verified NGOs", value: loading ? "—" : summary?.verified_ngos ?? 0, color: "#EBF5EB" },
+                        { icon: "⏱", label: "Total Hours Logged", value: loading ? "—" : summary?.total_hours ?? 0, color: COLORS.light },
+                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : summary?.total_beneficiaries ?? 0, color: "#D6F5E4" },
+                        { icon: "📋", label: "Placements Completed", value: loading ? "—" : summary?.total_placements ?? 0, color: "#EBF5EB" },
+                    ].map(s => (
+                        <StatCard key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
+                    ))}
+                </div>
+
+                {/* Registration over time chart */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 20 }}>
+                    <h3 style={{ margin: "0 0 20px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>New Registrations (Monthly)</h3>
+                    {loading ? (
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                    ) : !summary?.registrations_over_time?.length ? (
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>No registration data yet.</div>
+                    ) : (
+                        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 160, paddingBottom: 28 }}>
+                            {summary.registrations_over_time.map((m, i) => {
+                                const barHeight = Math.max((m.count / barMax) * 130, 4);
+                                return (
+                                    <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                                        <div style={{ fontSize: "0.7rem", color: COLORS.textMuted, fontWeight: 600 }}>{m.count}</div>
+                                        <div style={{ width: "100%", height: barHeight, background: COLORS.accent, borderRadius: "4px 4px 0 0", transition: "height 0.3s ease" }} />
+                                        <div style={{ fontSize: "0.68rem", color: COLORS.textMuted, textAlign: "center", lineHeight: 1.2 }}>{m.month}</div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Health indicators table */}
+                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                    <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Platform Health Indicators</h3>
+                    {loading ? (
+                        <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
+                    ) : (
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                            <thead>
+                                <tr style={{ background: COLORS.surface }}>
+                                    {["Metric", "Value", "Status"].map(h => (
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {[
+                                    { metric: "Average Match Score (Platform)", value: summary?.avg_match_score ? `${Math.round(summary.avg_match_score * 100)}%` : "—", status: "healthy" },
+                                    { metric: "No-Show Rate (Last 30 Days)", value: summary?.no_show_rate ? `${summary.no_show_rate}%` : "—", status: summary?.no_show_rate > 10 ? "warn" : "healthy" },
+                                    { metric: "Email Delivery Success Rate", value: summary?.email_delivery_rate ? `${summary.email_delivery_rate}%` : "—", status: "healthy" },
+                                    { metric: "Volunteer Profile Completion Rate", value: summary?.profile_completion_rate ? `${summary.profile_completion_rate}%` : "—", status: summary?.profile_completion_rate < 60 ? "warn" : "healthy" },
+                                    { metric: "Avg. Days from Apply → Accept", value: summary?.avg_days_to_accept ? `${summary.avg_days_to_accept} days` : "—", status: "healthy" },
+                                ].map((row, i) => (
+                                    <tr key={i} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
+                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>{row.metric}</td>
+                                        <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.dark }}>{row.value}</td>
+                                        <td style={{ padding: "12px 14px" }}>
+                                            <span style={{ background: row.status === "healthy" ? "#D6F5E4" : "#FFF3CD", color: row.status === "healthy" ? COLORS.primary : "#856404", fontSize: "0.72rem", fontWeight: 700, padding: "2px 10px", borderRadius: 20 }}>
+                                                {row.status === "healthy" ? "● Healthy" : "⚠ Monitor"}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
             </div>
         </div>
@@ -1828,15 +2649,25 @@ export default function Dashboard() {
     const [page, setPage] = useState("dashboard");
 
     const renderPage = () => {
+        if (user?.role === 'admin') {
+            switch (page) {
+                case "dashboard":    return <AdminDashboard user={user} setPage={setPage} />;
+                case "users":        return <AdminUsersPage />;
+                case "verification": return <AdminVerificationPage />;
+                case "audit":        return <AdminAuditPage />;
+                case "analytics":    return <AdminAnalyticsPage />;
+                default:             return <AdminDashboard user={user} setPage={setPage} />;
+            }
+        }
         switch (page) {
-            case "dashboard": return user?.role === 'ngo' ? <NgoDashboard user={user} setPage={setPage} /> : <VolunteerDashboard user={user} />;
-            case "opportunities": return user?.role === 'ngo' ? <NgoOpportunitiesPage /> : <VolunteerOpportunitiesPage />;
-            case "profile": return user?.role === 'ngo' ? <NgoProfilePage user={user} /> : <ProfilePage user={user} />;
-            case "engagements": return <EngagementsPage />;
-            case "passport": return <PassportPage user={user} />;
-            case "impact": return <ImpactDashboard />;
+            case "dashboard":    return user?.role === 'ngo' ? <NgoDashboard user={user} setPage={setPage} /> : <VolunteerDashboard user={user} />;
+            case "opportunities":return user?.role === 'ngo' ? <NgoOpportunitiesPage /> : <VolunteerOpportunitiesPage />;
+            case "profile":      return user?.role === 'ngo' ? <NgoProfilePage user={user} /> : <ProfilePage user={user} />;
+            case "engagements":  return <EngagementsPage />;
+            case "passport":     return <PassportPage user={user} />;
+            case "impact":       return <ImpactDashboard />;
             case "applications": return <NgoApplicationsPage />;
-            default: return user?.role === 'ngo' ? <NgoDashboard user={user} /> : <VolunteerDashboard user={user} />;
+            default:             return user?.role === 'ngo' ? <NgoDashboard user={user} setPage={setPage} /> : <VolunteerDashboard user={user} />;
         }
     };
 

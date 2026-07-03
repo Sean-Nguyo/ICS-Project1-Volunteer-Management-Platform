@@ -58,10 +58,10 @@ export default function Register() {
             }}>
                 <div style={{ textAlign: "center", marginBottom: 24 }}>
                     <div style={{ width: 56, height: 56, borderRadius: 16, background: COLORS.dark, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
-                     <svg width="32" height="32" viewBox="0 0 40 40">
-                      <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
-                      <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
-                     </svg>
+                    <svg width="32" height="32" viewBox="0 0 40 40">
+                        <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
+                        <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
+                    </svg>
                     </div>
                     <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.3rem", fontWeight: 700 }}>
                         Create your account

@@ -11,7 +11,7 @@ class VolunteerProfileController extends Controller
     public function dashboardStats(Request $request)
     {
         $user = $request->user();
-        $profile = VolunteerProfile::where('user_id', $user->id)->first();
+        $profile = VolunteerProfile::firstwhere('user_id', $user->id)->first();
 
         if (!$profile) {
             return response()->json([
@@ -71,7 +71,7 @@ class VolunteerProfileController extends Controller
     public function update(Request $request)
 {
     $user = $request->user();
-    $profile = VolunteerProfile::where('user_id', $user->id)->first();
+    $profile = VolunteerProfile::firstwhere('user_id', $user->id)->first();
 
     $request->validate([
         'bio'          => 'nullable|string',
@@ -88,7 +88,7 @@ class VolunteerProfileController extends Controller
     $profile->update($request->only(['bio', 'location', 'country', 'availability']));
 
     if ($request->has('skills')) {
-        $skillIds = \App\Models\Skill::whereIn('name', $request->skills)->pluck('id');
+        $skillIds = \App\Models\Skill::firstwhereIn('name', $request->skills)->pluck('id');
         $profile->skills()->sync($skillIds);
     }
 
