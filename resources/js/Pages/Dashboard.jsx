@@ -610,110 +610,125 @@ function VolunteerDashboard({ user }) {
 
 //ADMIN DASHBOARD
 function AdminDashboard({ user, setPage }) {
-    const [viewingPassport, setViewingPassport] = useState(null);
-    const [passportLoading, setPassportLoading] = useState(false);
     const [stats, setStats] = useState({
-        flagged_accounts: 0,
-        pending_reviews: 0,
-        organizations_verified: 0,
-        hours_logged: 0,
+        flagged_accounts:      0,
+        pending_reviews:       0,
+        organizations_verified:0,
+        hours_logged:          0,
+        recent_applications:   [],
     });
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
+    const fetchStats = () => {
         fetch("/admin/dashboard-stats", { headers: { "Accept": "application/json" } })
             .then(res => res.json())
             .then(data => { setStats(data); setLoading(false); })
             .catch(() => setLoading(false));
-    }, []);
-
-    const updateStatus = async (id, status) => {
-        await fetch(`/engagements/${id}/status`, {
-            method: "PATCH",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-            },
-            body: JSON.stringify({ status }),
-        });
-        setStats(s => ({
-            ...s,
-            pending_reviews: s.pending_reviews - 1,
-            recent_reviews: s.recent_reviews.filter(a => a.id !== id),
-        }));
     };
+
+    useEffect(() => {
+        fetchStats();
+
+        // Auto-refresh every 30 seconds
+        const interval = setInterval(fetchStats, 30000);
+        return () => clearInterval(interval);
+    }, []);
 
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
-            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
-                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Hello, {user?.name?.split(" ")[0]}</h1>
-                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Find all your administrative tools with ease</p>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Hello, {user?.name?.split(" ")[0]}</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Find all your administrative tools with ease</p>
+                </div>
+                <button onClick={fetchStats}
+                    style={{ padding: "7px 16px", background: COLORS.surface, color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                    ↻ Refresh
+                </button>
             </div>
+
             <div style={{ padding: "24px 28px" }}>
-                {/* Stats */}
+
+                {/* ── Summary stat cards ──────────────────────────────── */}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
-                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
-                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                            <div style={{ width: 44, height: 44, borderRadius: 12, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>🌿</div>
-                            <div>
-                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.flagged_accounts}</div>
-                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Flagged User Accounts</div>
+                    {[
+                        { icon: "🚩", label: "Flagged User Accounts",   value: loading ? "—" : stats.flagged_accounts,       color: "#FADBD8",  clickPage: "users"        },
+                        { icon: "📥", label: "Pending NGO Reviews",     value: loading ? "—" : stats.pending_reviews,         color: "#FFF3CD",  clickPage: "verification" },
+                        { icon: "✅", label: "Organisations Verified",  value: loading ? "—" : stats.organizations_verified,  color: "#D6F5E4",  clickPage: "verification" },
+                        { icon: "⏱", label: "Hours Logged (Platform)", value: loading ? "—" : stats.hours_logged,            color: "#EBF5EB",  clickPage: "analytics"   },
+                    ].map(s => (
+                        <div key={s.label}
+                            onClick={() => s.clickPage && setPage(s.clickPage)}
+                            style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)", cursor: s.clickPage ? "pointer" : "default" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                                <div style={{ width: 44, height: 44, borderRadius: 12, background: s.color, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{s.icon}</div>
+                                <div>
+                                    <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{s.value}</div>
+                                    <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>{s.label}</div>
+                                    {s.clickPage && <div style={{ fontSize: "0.7rem", color: COLORS.accent, marginTop: 2 }}>Click to manage →</div>}
+                                </div>
                             </div>
                         </div>
-                    </div>
-
-                    <div onClick={() => setPage("applications")}
-                        style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)", cursor: "pointer" }}>
-                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#FFF3CD", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>📥</div>
-                            <div>
-                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.pending_reviews}</div>
-                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Pending Reviews</div>
-                                <div style={{ fontSize: "0.72rem", color: COLORS.accent, marginTop: 2 }}>Click to review →</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
-                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#D6F5E4", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>👥</div>
-                            <div>
-                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.organizations_verified}</div>
-                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Organizations Verified</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
-                        <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                            <div style={{ width: 44, height: 44, borderRadius: 12, background: "#EBF5EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>⏱</div>
-                            <div>
-                                <div style={{ fontSize: "1.6rem", fontWeight: 700, color: COLORS.dark, lineHeight: 1.1 }}>{loading ? "—" : stats.hours_logged}</div>
-                                <div style={{ fontSize: "0.8rem", color: COLORS.textMuted, fontWeight: 500 }}>Hours Logged</div>
-                            </div>
-                        </div>
-                    </div>
+                    ))}
                 </div>
 
-                {/* Recent Applications */}
-                <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
-                    <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Quick Access</h3>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                        {[
-                            { id: "users",        icon: "👥", label: "User Account Management", desc: "Suspend, delete or add administrators" },
-                            { id: "verification", icon: "✅", label: "NGO Verification",         desc: "Review and verify NGO profiles" },
-                            { id: "audit",        icon: "📋", label: "Audit Trail",              desc: "View all administrative actions" },
-                            { id: "analytics",    icon: "📊", label: "Platform Analytics",       desc: "Platform-wide statistics and health" },
-                        ].map(item => (
-                            <button key={item.id} onClick={() => setPage(item.id)}
-                                style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "14px 16px", background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 10, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-                                <div style={{ width: 36, height: 36, borderRadius: 8, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{item.icon}</div>
-                                <div>
-                                    <div style={{ fontWeight: 600, fontSize: "0.86rem", color: COLORS.dark }}>{item.label}</div>
-                                    <div style={{ fontSize: "0.75rem", color: COLORS.textMuted, marginTop: 2 }}>{item.desc}</div>
+                {/* ── Two-column lower section ─────────────────────────── */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+
+                    {/* Recent platform applications */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                            <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent Applications</h3>
+                            <span style={{ fontSize: "0.72rem", color: COLORS.textMuted }}>Last 5 across platform</span>
+                        </div>
+                        {loading ? (
+                            <div style={{ textAlign: "center", padding: 24, color: COLORS.textMuted }}>Loading...</div>
+                        ) : !stats.recent_applications?.length ? (
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", textAlign: "center", padding: "16px 0", margin: 0 }}>
+                                No pending applications on the platform yet.
+                            </p>
+                        ) : (
+                            stats.recent_applications.map(app => (
+                                <div key={app.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                        <div style={{ width: 32, height: 32, borderRadius: "50%", background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: COLORS.primary, flexShrink: 0 }}>
+                                            {app.volunteer?.user?.name?.charAt(0).toUpperCase()}
+                                        </div>
+                                        <div>
+                                            <div style={{ fontWeight: 600, fontSize: "0.85rem", color: COLORS.text }}>{app.volunteer?.user?.name}</div>
+                                            <div style={{ color: COLORS.textMuted, fontSize: "0.73rem" }}>
+                                                {app.opportunity?.title} · {app.applied_at?.slice(0, 10)}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.7rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>
+                                        {app.status}
+                                    </span>
                                 </div>
-                            </button>
-                        ))}
+                            ))
+                        )}
+                    </div>
+
+                    {/* Quick access to admin tools */}
+                    <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
+                        <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Quick Access</h3>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                            {[
+                                { id: "users",        icon: "👥", label: "User Account Management", desc: "Suspend, delete, or add administrators" },
+                                { id: "verification", icon: "✅", label: "NGO Verification",         desc: `${loading ? "…" : stats.pending_reviews} pending review${stats.pending_reviews !== 1 ? "s" : ""}` },
+                                { id: "audit",        icon: "📋", label: "Audit Trail",              desc: "View all administrative actions logged" },
+                                { id: "analytics",    icon: "📊", label: "Platform Analytics",       desc: "Hours, registrations, health indicators" },
+                            ].map(item => (
+                                <button key={item.id} onClick={() => setPage(item.id)}
+                                    style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px", background: COLORS.surface, border: `1px solid ${COLORS.border}`, borderRadius: 10, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+                                    <div style={{ width: 34, height: 34, borderRadius: 8, background: COLORS.light, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, flexShrink: 0 }}>{item.icon}</div>
+                                    <div>
+                                        <div style={{ fontWeight: 600, fontSize: "0.84rem", color: COLORS.dark }}>{item.label}</div>
+                                        <div style={{ fontSize: "0.74rem", color: COLORS.textMuted, marginTop: 1 }}>{item.desc}</div>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1922,63 +1937,105 @@ function NgoApplicationsPage() {
 function ImpactDashboard() {
     const [summary, setSummary] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchSummary = () => {
+        fetch("/ngo/impact", { headers: { "Accept": "application/json" } })
+            .then(res => {
+                if (!res.ok) throw new Error("Failed to load impact data");
+                return res.json();
+            })
+            .then(data => { setSummary(data); setLoading(false); setError(null); })
+            .catch(err => { setError(err.message); setLoading(false); });
+    };
 
     useEffect(() => {
-        fetch("/ngo/impact", { headers: { "Accept": "application/json" } })
-            .then(res => res.json())
-            .then(data => { setSummary(data); setLoading(false); })
-            .catch(() => setLoading(false));
+        fetchSummary();
+
+        // Auto-refresh every 30 seconds while the page is open
+        const interval = setInterval(fetchSummary, 30000);
+        return () => clearInterval(interval);
     }, []);
 
+    // Calculate the tallest bar so all others scale relative to it
     const barMax = summary?.monthly_hours?.length
         ? Math.max(...summary.monthly_hours.map(m => m.hours), 1)
         : 1;
 
+    // Calculate the highest skill count for proportional bars
+    const skillMax = summary?.top_skills_utilised
+        ? Math.max(...Object.values(summary.top_skills_utilised), 1)
+        : 1;
+
+    if (error) return (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: COLORS.surface }}>
+            <div style={{ textAlign: "center", color: COLORS.danger }}>
+                <div style={{ fontSize: 40, marginBottom: 12 }}>⚠</div>
+                <p>{error}</p>
+                <button onClick={fetchSummary}
+                    style={{ marginTop: 12, padding: "8px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}>
+                    Retry
+                </button>
+            </div>
+        </div>
+    );
+
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
-            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
-                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Impact Dashboard</h1>
-                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Data for funder reporting and programme review</p>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Impact Dashboard</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Data for funder reporting and programme review</p>
+                </div>
+                <button onClick={fetchSummary}
+                    style={{ padding: "7px 16px", background: COLORS.surface, color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                    ↻ Refresh
+                </button>
             </div>
 
             <div style={{ padding: "24px 28px" }}>
-                {/* Headline stat cards */}
+
+                {/* ── Headline metric cards ───────────────────────────── */}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 24 }}>
                     {[
-                        { icon: "⏱", label: "Total Hours", value: loading ? "—" : summary?.total_volunteer_hours ?? 0, color: COLORS.light },
-                        { icon: "👥", label: "Volunteers Engaged", value: loading ? "—" : summary?.total_volunteers ?? 0, color: "#D6F5E4" },
-                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : summary?.total_beneficiaries ?? 0, color: "#EBF5EB" },
-                        { icon: "⭐", label: "Avg. Volunteer Rating", value: loading ? "—" : summary?.average_volunteer_rating ? `${summary.average_volunteer_rating}★` : "—", color: COLORS.light },
+                        { icon: "⏱", label: "Total Hours Logged",    value: loading ? "—" : (summary?.total_volunteer_hours ?? 0),                             color: COLORS.light    },
+                        { icon: "👥", label: "Volunteers Engaged",    value: loading ? "—" : (summary?.total_volunteers ?? 0),                                  color: "#D6F5E4"       },
+                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : (summary?.total_beneficiaries ?? 0),                               color: "#EBF5EB"       },
+                        { icon: "⭐", label: "Avg. Volunteer Rating", value: loading ? "—" : (summary?.average_volunteer_rating ? `${summary.average_volunteer_rating}★` : "—"), color: COLORS.light },
                     ].map(s => (
                         <StatCard key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
                     ))}
                 </div>
 
-                {/* Monthly hours bar chart */}
+                {/* ── Monthly volunteer hours bar chart ──────────────── */}
                 <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24, marginBottom: 20 }}>
                     <h3 style={{ margin: "0 0 20px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Monthly Volunteer Hours</h3>
                     {loading ? (
-                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading...</div>
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>Loading chart...</div>
                     ) : !summary?.monthly_hours?.length ? (
-                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>No data yet. Complete engagements to see trends here.</div>
+                        <div style={{ textAlign: "center", padding: 40, color: COLORS.textMuted }}>
+                            No completed engagements yet. Data will appear here once volunteers complete placements.
+                        </div>
                     ) : (
-                        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 160, paddingBottom: 28, position: "relative" }}>
+                        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 180, paddingBottom: 28, position: "relative" }}>
                             {summary.monthly_hours.map((m, i) => {
-                                const barHeight = Math.max((m.hours / barMax) * 130, 4);
+                                const barHeight = Math.max((m.hours / barMax) * 150, 4);
                                 return (
                                     <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                                        <div style={{ fontSize: "0.7rem", color: COLORS.textMuted, fontWeight: 600 }}>{m.hours}</div>
+                                        <div style={{ fontSize: "0.68rem", color: COLORS.textMuted, fontWeight: 600, whiteSpace: "nowrap" }}>{m.hours}h</div>
                                         <div
-                                            title={`${m.month}: ${m.hours} hours`}
+                                            title={`${m.month}: ${m.hours} hours, ${m.beneficiaries} beneficiaries`}
                                             style={{
-                                                width: "100%", height: barHeight,
-                                                background: COLORS.primary,
+                                                width: "100%",
+                                                height: barHeight,
+                                                background: `linear-gradient(to top, ${COLORS.dark}, ${COLORS.primary})`,
                                                 borderRadius: "4px 4px 0 0",
-                                                transition: "height 0.3s ease",
+                                                transition: "height 0.4s ease",
                                                 cursor: "default",
+                                                minHeight: 4,
                                             }}
                                         />
-                                        <div style={{ fontSize: "0.68rem", color: COLORS.textMuted, textAlign: "center", lineHeight: 1.2 }}>
+                                        <div style={{ fontSize: "0.65rem", color: COLORS.textMuted, textAlign: "center", lineHeight: 1.2, whiteSpace: "nowrap" }}>
                                             {m.month}
                                         </div>
                                     </div>
@@ -1988,31 +2045,41 @@ function ImpactDashboard() {
                     )}
                 </div>
 
-                {/* Two-column: top skills + beneficiaries by month */}
+                {/* ── Two-column row: skills + beneficiaries ─────────── */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+
                     {/* Top skills utilised */}
                     <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
                         <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Top Skills Utilised</h3>
                         {loading ? (
                             <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
                         ) : !summary?.top_skills_utilised || Object.keys(summary.top_skills_utilised).length === 0 ? (
-                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No skill data available yet.</p>
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", margin: 0 }}>
+                                Skills data will appear here once volunteers log their completed placements.
+                            </p>
                         ) : (
-                            Object.entries(summary.top_skills_utilised).map(([skill, count]) => {
-                                const maxCount = Math.max(...Object.values(summary.top_skills_utilised), 1);
-                                const pct = Math.round((count / maxCount) * 100);
-                                return (
-                                    <div key={skill} style={{ marginBottom: 12 }}>
-                                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                                            <span style={{ fontSize: "0.82rem", color: COLORS.text, fontWeight: 500 }}>{skill}</span>
-                                            <span style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{count}×</span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                {Object.entries(summary.top_skills_utilised).map(([skill, count]) => {
+                                    const pct = Math.round((count / skillMax) * 100);
+                                    return (
+                                        <div key={skill}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                                                <span style={{ fontSize: "0.82rem", color: COLORS.text, fontWeight: 500 }}>{skill}</span>
+                                                <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{count}×</span>
+                                            </div>
+                                            <div style={{ background: COLORS.surface, borderRadius: 6, height: 8, overflow: "hidden" }}>
+                                                <div style={{
+                                                    width: `${pct}%`,
+                                                    height: "100%",
+                                                    background: COLORS.primary,
+                                                    borderRadius: 6,
+                                                    transition: "width 0.4s ease",
+                                                }} />
+                                            </div>
                                         </div>
-                                        <div style={{ background: COLORS.surface, borderRadius: 6, height: 8, overflow: "hidden" }}>
-                                            <div style={{ width: `${pct}%`, height: "100%", background: COLORS.primary, borderRadius: 6 }} />
-                                        </div>
-                                    </div>
-                                );
-                            })
+                                    );
+                                })}
+                            </div>
                         )}
                     </div>
 
@@ -2022,15 +2089,15 @@ function ImpactDashboard() {
                         {loading ? (
                             <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
                         ) : !summary?.monthly_hours?.length ? (
-                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>No data yet.</p>
+                            <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", margin: 0 }}>No data available yet.</p>
                         ) : (
-                            <div style={{ overflowY: "auto", maxHeight: 180 }}>
+                            <div style={{ overflowY: "auto", maxHeight: 200 }}>
                                 {summary.monthly_hours.map((m, i) => (
                                     <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${COLORS.border}` }}>
-                                        <span style={{ fontSize: "0.82rem", color: COLORS.text }}>{m.month}</span>
-                                        <div style={{ display: "flex", gap: 16 }}>
-                                            <span style={{ fontSize: "0.78rem", color: COLORS.textMuted }}>{m.hours}h</span>
-                                            <span style={{ fontSize: "0.78rem", color: COLORS.primary, fontWeight: 600 }}>
+                                        <span style={{ fontSize: "0.82rem", color: COLORS.text, fontWeight: 500 }}>{m.month}</span>
+                                        <div style={{ display: "flex", gap: 20, alignItems: "center" }}>
+                                            <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{m.hours}h logged</span>
+                                            <span style={{ fontSize: "0.8rem", color: COLORS.primary, fontWeight: 700 }}>
                                                 {m.beneficiaries ?? 0} reached
                                             </span>
                                         </div>
@@ -2041,13 +2108,13 @@ function ImpactDashboard() {
                     </div>
                 </div>
 
-                {/* Recent completed engagements table */}
+                {/* ── Recent completed engagements table ─────────────── */}
                 <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
                     <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Recent Completed Engagements</h3>
                     {loading ? (
                         <div style={{ color: COLORS.textMuted, fontSize: "0.85rem" }}>Loading...</div>
                     ) : !summary?.recent_completed?.length ? (
-                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", textAlign: "center", padding: "20px 0" }}>
+                        <p style={{ color: COLORS.textMuted, fontSize: "0.85rem", textAlign: "center", padding: "20px 0", margin: 0 }}>
                             No completed engagements yet.
                         </p>
                     ) : (
@@ -2055,7 +2122,9 @@ function ImpactDashboard() {
                             <thead>
                                 <tr style={{ background: COLORS.surface }}>
                                     {["Volunteer", "Opportunity", "Hours", "Rating", "Beneficiaries"].map(h => (
-                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>{h}</th>
+                                        <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.75rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>
+                                            {h}
+                                        </th>
                                     ))}
                                 </tr>
                             </thead>
@@ -2065,8 +2134,12 @@ function ImpactDashboard() {
                                         <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.text }}>{e.volunteer_name}</td>
                                         <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{e.opportunity_title}</td>
                                         <td style={{ padding: "12px 14px", color: COLORS.text }}>{e.hours_logged ?? 0}h</td>
-                                        <td style={{ padding: "12px 14px", color: "#F39C12" }}>
-                                            {e.volunteer_rating ? "★".repeat(e.volunteer_rating) : "—"}
+                                        <td style={{ padding: "12px 14px" }}>
+                                            {e.volunteer_rating ? (
+                                                <span style={{ color: "#F39C12" }}>{"★".repeat(e.volunteer_rating)}</span>
+                                            ) : (
+                                                <span style={{ color: COLORS.textMuted }}>—</span>
+                                            )}
                                         </td>
                                         <td style={{ padding: "12px 14px", color: COLORS.text }}>
                                             {e.impact_data?.beneficiaries_reached ?? "—"}

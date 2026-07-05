@@ -5,6 +5,9 @@ use App\Http\Controllers\OpportunityController;
 use App\Http\Controllers\NgoProfileController;
 use App\Http\Controllers\EngagementController;
 use App\Http\Controllers\VolunteerProfileController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\NgoImpactController;
+use App\Http\Controllers\UserController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -34,6 +37,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/engagements/{engagement}/status', [EngagementController::class, 'updateStatus']);
     Route::patch('/engagements/{engagement}/withdraw', [EngagementController::class, 'withdraw']);
     Route::get('/ngo/dashboard-stats', [NgoProfileController::class, 'dashboardStats']);
+    Route::get('/ngo/impact', [NgoImpactController::class, 'index'])->name('ngo.impact');
     Route::get('/volunteer/dashboard-stats', [VolunteerProfileController::class, 'dashboardStats']);
     Route::get('/volunteer/dashboard-stats', [VolunteerProfileController::class, 'dashboardStats']);
     Route::get('/volunteer/profile', [VolunteerProfileController::class, 'show']);
@@ -50,6 +54,15 @@ Route::middleware('auth')->group(function () {
     Route::put('/opportunities/{opportunity}', [OpportunityController::class, 'update'])->name('opportunities.update');
     Route::delete('/opportunities/{opportunity}', [OpportunityController::class, 'destroy'])->name('opportunities.destroy');
     Route::patch('/opportunities/{opportunity}/status', [OpportunityController::class, 'updateStatus'])->name('opportunities.status');
+
+    // Admin dashboard routes
+    Route::get('/admin/dashboard',[DashboardController::class, 'index'])->name('admin.dashboard');
+    Route::get('/admin/dashboard-stats',[DashboardController::class, 'stats'])->name('admin.dashboard.stats');
+    Route::get('/admin/analytics',[DashboardController::class, 'analytics'])->name('admin.analytics');
+    Route::patch('/admin/users/{user}/suspend',[UserController::class, 'suspend'])->name('admin.users.suspend');
+    Route::patch('/admin/users/{user}/unsuspend',[UserController::class, 'unsuspend'])->name('admin.users.unsuspend');
+    Route::delete('/admin/users/{user}',[UserController::class, 'destroy'])->name('admin.users.destroy');
+
 });
 
 require __DIR__.'/auth.php';

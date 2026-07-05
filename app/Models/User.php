@@ -6,7 +6,8 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\AuditLog;
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
@@ -16,6 +17,7 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'suspended_at',
     ];
 
     protected $hidden = [
@@ -28,6 +30,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'suspended_at' => 'datetime',
         ];
     }
 
@@ -44,4 +47,19 @@ class User extends Authenticatable
     public function isVolunteer() { return $this->role === 'volunteer'; }
     public function isNgo() { return $this->role === 'ngo'; }
     public function isAdmin() { return $this->role === 'admin'; }
+
+    // app/Models/User.php
+
+    public function auditLogsAsTarget(): HasMany
+    {
+        return $this->hasMany(AuditLog::class, 'target_user_id');
+    }
+
+    public function auditLogsAsAdmin(): HasMany
+    {
+        return $this->hasMany(AuditLog::class, 'admin_id');
 }
+
+
+
+    }
