@@ -151,21 +151,43 @@ function OpportunityForm({ onClose, onSaved, existing }) {
         const method = existing ? "PUT" : "POST";
 
         try {
-            const res = await fetch(url, {
+            const submitOpportunity = async (csrfToken) => fetch(url, {
                 method,
                 headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content || getCsrfToken(),
+                    ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
                 },
-                body: JSON.stringify(payload),
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    ...payload,
+                    _token: csrfToken,
+                }),
             });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitOpportunity(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitOpportunity(csrfToken);
+            }
+
             if (res.ok) {
                 onSaved();
             } else {
-                const data = await res.json();
-                setError(data.error || "Something went wrong.");
+                const contentType = res.headers.get("content-type") || "";
+                if (!contentType.includes("application/json")) {
+                    if (res.status === 419) {
+                        setError("Session expired. Please refresh and try again.");
+                    } else {
+                        setError(`Server error (${res.status}). Please try again.`);
+                    }
+                } else {
+                    const data = await res.json().catch(() => ({}));
+                    setError(data.error || data.message || "Something went wrong.");
+                }
             }
-        } catch (e) {
+        } catch {
             setError("Network error. Please try again.");
         }
         setSaving(false);
