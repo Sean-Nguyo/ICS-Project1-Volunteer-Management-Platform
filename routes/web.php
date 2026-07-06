@@ -7,6 +7,8 @@ use App\Http\Controllers\EngagementController;
 use App\Http\Controllers\VolunteerProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NgoImpactController;
+use App\Http\Controllers\NgoVerificationController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\UserController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -59,10 +61,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/dashboard',[DashboardController::class, 'index'])->name('admin.dashboard');
     Route::get('/admin/dashboard-stats',[DashboardController::class, 'stats'])->name('admin.dashboard.stats');
     Route::get('/admin/analytics',[DashboardController::class, 'analytics'])->name('admin.analytics');
+    Route::get('/admin/users',[UserController::class, 'index'])->name('admin.users.index');
+    Route::post('/admin/users',[UserController::class, 'store'])->name('admin.users.store');
     Route::patch('/admin/users/{user}/suspend',[UserController::class, 'suspend'])->name('admin.users.suspend');
     Route::patch('/admin/users/{user}/unsuspend',[UserController::class, 'unsuspend'])->name('admin.users.unsuspend');
     Route::delete('/admin/users/{user}',[UserController::class, 'destroy'])->name('admin.users.destroy');
-
+    Route::get('/ngo-verification',[NgoVerificationController::class, 'index'])->name('ngo-verification.index');
+    Route::patch('/ngo-verification/{ngoProfile}/verify',[NgoVerificationController::class, 'verify'])->name('ngo-verification.verify');
+    Route::patch('/ngo-verification/{ngoProfile}/reject',[NgoVerificationController::class, 'reject'])->name('ngo-verification.reject');
+    Route::patch('/ngo-verification/{ngoProfile}/revoke',[NgoVerificationController::class, 'revoke'])->name('ngo-verification.revoke');
+    Route::get('/audit', [AuditController::class, 'index'])->name('audit.index');
 });
 
 require __DIR__.'/auth.php';

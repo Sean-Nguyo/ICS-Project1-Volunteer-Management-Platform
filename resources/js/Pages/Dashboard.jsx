@@ -271,6 +271,18 @@ function getCsrfToken() {
     return match ? decodeURIComponent(match[1]) : "";
 }
 
+function csrfHeaders(extra = {}) {
+    const metaToken = document.querySelector('meta[name="csrf-token"]')?.content;
+    const cookieToken = getCsrfToken();
+
+    return {
+        "X-CSRF-TOKEN": metaToken || cookieToken,
+        "X-XSRF-TOKEN": cookieToken,
+        "X-Requested-With": "XMLHttpRequest",
+        ...extra,
+    };
+}
+
 // ── NGO OPPORTUNITIES PAGE ────────────────────────────────────────────────────
 
 function NgoOpportunitiesPage() {
@@ -2186,10 +2198,7 @@ function AdminUsersPage() {
         if (!reason) return;
         await fetch(`/admin/users/${user.id}/suspend`, {
             method: "PATCH",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-            },
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ reason }),
         });
         fetchUsers();
@@ -2198,7 +2207,7 @@ function AdminUsersPage() {
     const unsuspend = async (user) => {
         await fetch(`/admin/users/${user.id}/unsuspend`, {
             method: "PATCH",
-            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
         });
         fetchUsers();
     };
@@ -2207,7 +2216,7 @@ function AdminUsersPage() {
         if (deleteInput !== "DELETE") return;
         await fetch(`/admin/users/${confirmDelete.id}`, {
             method: "DELETE",
-            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+            headers: csrfHeaders(),
         });
         setConfirmDelete(null);
         setDeleteInput("");
@@ -2358,7 +2367,7 @@ function AdminVerificationPage() {
     const [tab, setTab] = useState("pending");
 
     const fetchData = () => {
-        fetch("/admin/ngo-verification", { headers: { "Accept": "application/json" } })
+        fetch("/ngo-verification", { headers: { "Accept": "application/json" } })
             .then(res => res.json())
             .then(data => {
                 setPending(data.pending || []);
@@ -2371,9 +2380,9 @@ function AdminVerificationPage() {
     useEffect(() => { fetchData(); }, []);
 
     const verify = async (ngo) => {
-        await fetch(`/admin/ngo-verification/${ngo.id}/verify`, {
+        await fetch(`/ngo-verification/${ngo.id}/verify`, {
             method: "PATCH",
-            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+            headers: csrfHeaders(),
         });
         fetchData();
     };
@@ -2381,12 +2390,9 @@ function AdminVerificationPage() {
     const reject = async (ngo) => {
         const reason = prompt("Reason for rejection:");
         if (!reason) return;
-        await fetch(`/admin/ngo-verification/${ngo.id}/reject`, {
+        await fetch(`/ngo-verification/${ngo.id}/reject`, {
             method: "PATCH",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-            },
+            headers: csrfHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ reason }),
         });
         fetchData();
@@ -2394,9 +2400,9 @@ function AdminVerificationPage() {
 
     const revoke = async (ngo) => {
         if (!confirm(`Revoke verification for ${ngo.org_name}?`)) return;
-        await fetch(`/admin/ngo-verification/${ngo.id}/revoke`, {
+        await fetch(`/ngo-verification/${ngo.id}/revoke`, {
             method: "PATCH",
-            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content },
+            headers: csrfHeaders(),
         });
         fetchData();
     };
@@ -2510,7 +2516,7 @@ function AdminAuditPage() {
     const [typeFilter, setTypeFilter] = useState("all");
 
     useEffect(() => {
-        fetch("/admin/audit", { headers: { "Accept": "application/json" } })
+        fetch("/audit", { headers: { "Accept": "application/json" } })
             .then(res => res.json())
             .then(data => { setLogs(Array.isArray(data) ? data : data.data || []); setLoading(false); })
             .catch(() => setLoading(false));

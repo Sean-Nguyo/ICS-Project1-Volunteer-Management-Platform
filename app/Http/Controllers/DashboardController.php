@@ -35,21 +35,21 @@ class DashboardController extends Controller
     public function stats(): JsonResponse
     {
         // Flagged = suspended accounts
-        $flaggedAccounts = User::firstWhereNotNull('suspended_at')->count();
+        $flaggedAccounts = User::whereNotNull('suspended_at')->count();
 
         // Pending reviews = NGOs not yet verified
-        $pendingReviews  = NgoProfile::firstWhereNull('verified_at')->count();
+        $pendingReviews  = NgoProfile::whereNull('verified_at')->count();
 
         // Verified NGO count
-        $orgsVerified    = NgoProfile::firstWhereNotNull('verified_at')->count();
+        $orgsVerified    = NgoProfile::whereNotNull('verified_at')->count();
 
         // Total volunteer hours across all completed engagements
-        $hoursLogged     = Engagement::firstWhere('status', 'completed')
+        $hoursLogged     = Engagement::where('status', 'completed')
             ->sum('hours_logged');
 
         // Recent applications across all opportunities for the activity feed
         // Uses all pending (applied) engagements, most recent first
-        $recentApplications = Engagement::firstwhere('status', 'applied')
+        $recentApplications = Engagement::where('status', 'applied')
             ->with(['volunteer.user', 'opportunity.ngo'])
             ->latest('applied_at')
             ->take(5)

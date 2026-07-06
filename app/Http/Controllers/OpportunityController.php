@@ -15,7 +15,7 @@ class OpportunityController extends Controller
         $user = $request->user();
 
         if ($user->role === 'ngo') {
-            $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+            $ngoProfile = NgoProfile::where('user_id', $user->id);//->first();
 
             $opportunities = $ngoProfile
                 ? Opportunity::where('ngo_id', $ngoProfile->id)->latest()->get()
@@ -33,7 +33,7 @@ $opportunities = Opportunity::with('ngo')
 // Add NGO rating to each opportunity
 $opportunities = $opportunities->map(function ($opp) {
     $ngoOpportunityIds = Opportunity::where('ngo_id', $opp->ngo_id)->pluck('id');
-    
+
     $ratings = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
         ->whereNotNull('volunteer_rating')
         ->pluck('volunteer_rating');
@@ -68,7 +68,7 @@ return response()->json($opportunities);
             'status'      => 'in:Draft,Published',
         ]);
 
-        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+        $ngoProfile = NgoProfile::where('user_id', $user->id);//->first();
 
         if (!$ngoProfile) {
             return response()->json(['error' => 'NGO profile not found. Please create your NGO profile first.'], 403);
@@ -93,7 +93,7 @@ return response()->json($opportunities);
     public function update(Request $request, Opportunity $opportunity)
     {
         $user = $request->user();
-        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+        $ngoProfile = NgoProfile::where('user_id', $user->id);//->first();
 
         if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -123,7 +123,7 @@ return response()->json($opportunities);
     public function updateStatus(Request $request, Opportunity $opportunity)
     {
         $user = $request->user();
-        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+        $ngoProfile = NgoProfile::where('user_id', $user->id);//->first();
 
         if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -141,13 +141,13 @@ return response()->json($opportunities);
     public function destroy(Opportunity $opportunity)
     {
         $user = request()->user();
-        $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+        $ngoProfile = NgoProfile::where('user_id', $user->id);//->first();
 
         if (!$ngoProfile || $opportunity->ngo_id !== $ngoProfile->id) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $opportunity->delete();
+        $opportunity->delete(); // cascade deletes engagements, etc.
 
         return response()->json(['message' => 'Deleted successfully']);
     }

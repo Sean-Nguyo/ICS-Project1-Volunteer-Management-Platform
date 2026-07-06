@@ -15,7 +15,7 @@ class ImpactService
     {
         // Safely fetch engagements — returns empty collection
         // if none exist, never throws
-        $engagements = Engagement::firstwhere('status', 'completed')
+        $engagements = Engagement::where('status', 'completed')
             ->whereHas('opportunity', fn($q) =>
                 $q->where('ngo_id', $ngo->id)
             )
@@ -38,44 +38,44 @@ class ImpactService
 
     public function platformSummary(): array
     {
-        $allEngagements = Engagement::firstwhere('status', 'completed')
+        $allEngagements = Engagement::where('status', 'completed')
             ->with('opportunity')
             ->get();
 
-        $totalEngagements = Engagement::query()->count('user_id');
-        $noShowCount      = Engagement::firstwhere('status', 'no_show')->count();
+        $totalEngagements = Engagement::query()->count('volunteer_id');
+        $noShowCount      = Engagement::where('status', 'no_show')->count();
 
         $totalVolunteers   = VolunteerProfile::count('user_id');
-        $completedProfiles = VolunteerProfile::firstwhereNotNull('availability_json')
+        $completedProfiles = VolunteerProfile::whereNotNull('availability')
             ->whereHas('skills')
             ->count();
 
         // Safe average days calculation
-        $avgDaysResult = Engagement::firstwhereNotNull('accepted_at')
+        $avgDaysResult = Engagement::whereNotNull('accepted_at')
             ->whereNotNull('applied_at')
             ->selectRaw(
-                'AVG(EXTRACT(EPOCH FROM (accepted_at - applied_at)) / 86400) as avg_days'
+                'AVG(TIMESTAMPDIFF(SECOND, applied_at, accepted_at) / 86400) as avg_days'
             )
             ->value('avg_days');
 
         // Monthly registrations — safe even with zero users
         $registrations = DB::table('users')
             ->selectRaw(
-                "TO_CHAR(created_at, 'Mon YYYY') as month,
+                "DATE_FORMAT(created_at, '%b %Y') as month,
                  COUNT(*) as count,
-                 DATE_TRUNC('month', created_at) as month_start"
+                 DATE_FORMAT(created_at, '%Y-%m-01') as month_start"
             )
             ->where('created_at', '>=', now()->subMonths(12))
             ->groupBy(DB::raw(
-                "TO_CHAR(created_at, 'Mon YYYY'), DATE_TRUNC('month', created_at)"
+                "DATE_FORMAT(created_at, '%b %Y'), DATE_FORMAT(created_at, '%Y-%m-01')"
             ))
             ->orderBy('month_start')
             ->get();
 
         return [
-            'total_volunteers'        => User::firstwhere('role', 'volunteer')->count(),
-            'total_ngos'              => User::firstwhere('role', 'ngo')->count(),
-            'verified_ngos'           => NgoProfile::firstwhereNotNull('verified_at')->count(),
+            'total_volunteers'        => User::where('role', 'volunteer')->count(),
+            'total_ngos'              => User::where('role', 'ngo')->count(),
+            'verified_ngos'           => NgoProfile::whereNotNull('verified_at')->count(),
             'total_hours'             => (int) $allEngagements->sum('hours_logged'),
             'total_beneficiaries'     => (int) $allEngagements->sum(
                 fn($e) => (int) data_get($e->impact_data, 'beneficiaries_reached', 0)

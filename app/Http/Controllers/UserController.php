@@ -37,7 +37,7 @@ class UserController extends Controller
         ));*/
 
         // Log to audit trail
-        $this->logAudit($request->user(), 'Suspended User', $user->name, $request->reason);
+        $this->logAudit($request->user(), 'suspend', $user, $request->reason);
 
         return response()->json(['message' => 'User suspended.']);
     }
@@ -50,7 +50,7 @@ class UserController extends Controller
     {
         $user->update(['suspended_at' => null]);
 
-        $this->logAudit($request->user(), 'Unsuspended User', $user->name);
+        $this->logAudit($request->user(), 'unsuspend', $user);
 
         return response()->json(['message' => 'User unsuspended.']);
     }
@@ -61,25 +61,21 @@ class UserController extends Controller
      */
     public function destroy(Request $request, User $user): JsonResponse
     {
-        $name = $user->name;
-        $user->delete($user); // cascade deletes profile, engagements, docs
+        $this->logAudit($request->user(), 'delete', $user);
 
-        $this->logAudit($request->user(), 'Deleted User', $name);
+        $user->delete(); // cascade deletes profile, engagements, docs
 
         return response()->json(['message' => 'User deleted.']);
     }
 
-    private function logAudit(User $admin, string $action, string $target, ?string $reason = null): void
+    private function logAudit(User $admin, string $action, User $targetUser, ?string $reason = null): void
     {
-        // Only write to audit_logs if you have created that table.
-        // If you have not, this is a safe no-op until you do.
         if (class_exists(\App\Models\AuditLog::class)) {
             \App\Models\AuditLog::create([
-                'actor_id'   => $admin->id,
-                'actor_name' => $admin->name,
-                'action'     => $action,
-                'target'     => $target,
-                'reason'     => $reason,
+                'admin_id'       => $admin->id,
+                'target_user_id' => $targetUser->id,
+                'action'         => $action,
+                'reason'         => $reason,
             ]);
         }
     }
