@@ -7,6 +7,7 @@ use App\Models\Engagement;
 use App\Models\NgoProfile;
 use App\Models\User;
 use App\Services\ImpactService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -32,24 +33,30 @@ class DashboardController extends Controller
      * Route: GET /admin/dashboard-stats
      * Consumed by: AdminDashboard component in Dashboard.jsx
      */
-    public function stats(): JsonResponse
+    public function stats(Request $request): JsonResponse
     {
         // Flagged = suspended accounts
-        $flaggedAccounts = User::whereNotNull('suspended_at')->count();
+        $flaggedAccounts = User::query()
+            ->whereNotNull('suspended_at', 'and')
+            ->count();
 
         // Pending reviews = NGOs not yet verified
-        $pendingReviews  = NgoProfile::whereNull('verified_at')->count();
+        $pendingReviews  = NgoProfile::query()
+            ->whereNull('verified_at', 'and', false)
+            ->count();
 
         // Verified NGO count
-        $orgsVerified    = NgoProfile::whereNotNull('verified_at')->count();
+        $orgsVerified    = NgoProfile::query()
+            ->whereNotNull('verified_at', 'and')
+            ->count();
 
-        // Total volunteer hours across all completed engagements
-        $hoursLogged     = Engagement::where('status', 'completed')
-            ->sum('hours_logged');
+        // Account-age hours for the current admin user.
+        $hoursLogged = $this->accountAgeHours($request->user());
 
         // Recent applications across all opportunities for the activity feed
         // Uses all pending (applied) engagements, most recent first
-        $recentApplications = Engagement::where('status', 'applied')
+        $recentApplications = Engagement::query()
+            ->where('status', '=', 'applied', 'and')
             ->with(['volunteer.user', 'opportunity.ngo'])
             ->latest('applied_at')
             ->take(5)
@@ -82,8 +89,36 @@ class DashboardController extends Controller
      */
     public function analytics(): JsonResponse
     {
-        return response()->json(
-            $this->impactService->platformSummary()
-        );
+        $summary = $this->impactService->platformSummary();
+        $summary['total_hours'] = $this->platformOperationalHours();
+
+        return response()->json($summary);
+    }
+
+    private function accountAgeHours(?User $user): float
+    {
+        if (! $user || is_null($user->created_at)) {
+            return 0.0;
+        }
+
+        return round($user->created_at->diffInMinutes(now()) / 60, 1);
+    }
+
+    private function platformOperationalHours(): float
+    {
+        $firstRegisteredAt = User::query()
+            ->whereNotNull('created_at', 'and')
+            ->orderBy('created_at', 'asc')
+            ->value('created_at');
+
+        if (is_null($firstRegisteredAt)) {
+            return 0.0;
+        }
+
+        $startedAt = $firstRegisteredAt instanceof Carbon
+            ? $firstRegisteredAt
+            : Carbon::parse((string) $firstRegisteredAt);
+
+        return round($startedAt->diffInMinutes(now()) / 60, 1);
     }
 }

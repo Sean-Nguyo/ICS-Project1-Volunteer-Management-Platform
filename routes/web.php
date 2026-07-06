@@ -11,6 +11,7 @@ use App\Http\Controllers\NgoVerificationController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\UserController;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -28,6 +29,14 @@ Route::get('/dashboard', function () {
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/csrf-token', function (Request $request) {
+        $request->session()->regenerateToken();
+
+        return response()->json([
+            'token' => csrf_token(),
+        ]);
+    })->name('csrf.token');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

@@ -15,7 +15,8 @@ class ImpactService
     {
         // Safely fetch engagements — returns empty collection
         // if none exist, never throws
-        $engagements = Engagement::where('status', 'completed')
+        $engagements = Engagement::query()
+            ->where('status', '=', 'completed', 'and')
             ->whereHas('opportunity', fn($q) =>
                 $q->where('ngo_id', $ngo->id)
             )
@@ -25,6 +26,7 @@ class ImpactService
         return [
             'total_volunteer_hours'    => (int) $engagements->sum('hours_logged'),
             'total_volunteers'         => $engagements->pluck('volunteer_id')->unique()->count(),
+            'total_completed_projects' => $engagements->pluck('opportunity_id')->unique()->count(),
             'total_beneficiaries'      => (int) $engagements->sum(
                 fn($e) => (int) data_get($e->impact_data, 'beneficiaries_reached', 0)
             ),
@@ -38,21 +40,26 @@ class ImpactService
 
     public function platformSummary(): array
     {
-        $allEngagements = Engagement::where('status', 'completed')
+        $allEngagements = Engagement::query()
+            ->where('status', '=', 'completed', 'and')
             ->with('opportunity')
             ->get();
 
         $totalEngagements = Engagement::query()->count('volunteer_id');
-        $noShowCount      = Engagement::where('status', 'no_show')->count();
+        $noShowCount      = Engagement::query()
+            ->where('status', '=', 'no_show', 'and')
+            ->count();
 
         $totalVolunteers   = VolunteerProfile::count('user_id');
-        $completedProfiles = VolunteerProfile::whereNotNull('availability')
+        $completedProfiles = VolunteerProfile::query()
+            ->whereNotNull('availability', 'and')
             ->whereHas('skills')
             ->count();
 
         // Safe average days calculation
-        $avgDaysResult = Engagement::whereNotNull('accepted_at')
-            ->whereNotNull('applied_at')
+        $avgDaysResult = Engagement::query()
+            ->whereNotNull('accepted_at', 'and')
+            ->whereNotNull('applied_at', 'and')
             ->selectRaw(
                 'AVG(TIMESTAMPDIFF(SECOND, applied_at, accepted_at) / 86400) as avg_days'
             )
@@ -73,9 +80,9 @@ class ImpactService
             ->get();
 
         return [
-            'total_volunteers'        => User::where('role', 'volunteer')->count(),
-            'total_ngos'              => User::where('role', 'ngo')->count(),
-            'verified_ngos'           => NgoProfile::whereNotNull('verified_at')->count(),
+            'total_volunteers'        => User::query()->where('role', '=', 'volunteer', 'and')->count(),
+            'total_ngos'              => User::query()->where('role', '=', 'ngo', 'and')->count(),
+            'verified_ngos'           => NgoProfile::query()->whereNotNull('verified_at', 'and')->count(),
             'total_hours'             => (int) $allEngagements->sum('hours_logged'),
             'total_beneficiaries'     => (int) $allEngagements->sum(
                 fn($e) => (int) data_get($e->impact_data, 'beneficiaries_reached', 0)
@@ -139,13 +146,29 @@ class ImpactService
             }
 
             foreach ($skills as $skill) {
-                if (is_string($skill) && !empty($skill)) {
-                    $counts[$skill] = ($counts[$skill] ?? 0) + 1;
+                if (!is_string($skill)) {
+                    continue;
                 }
+
+                $normalized = trim($skill);
+                if ($normalized === '') {
+                    continue;
+                }
+
+                // Merge differently cased variants into one canonical bucket.
+                $canonical = mb_convert_case($normalized, MB_CASE_TITLE, 'UTF-8');
+                $counts[$canonical] = ($counts[$canonical] ?? 0) + 1;
             }
         }
 
-        arsort($counts);
+        // Sort by usage count desc, then skill name asc for deterministic ordering.
+        uksort($counts, function (string $a, string $b) use ($counts): int {
+            if ($counts[$a] === $counts[$b]) {
+                return strcasecmp($a, $b);
+            }
+
+            return $counts[$b] <=> $counts[$a];
+        });
 
         return array_slice($counts, 0, 8, true);
     }

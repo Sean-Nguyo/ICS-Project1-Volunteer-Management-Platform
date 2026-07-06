@@ -23,6 +23,7 @@ class NgoImpactController extends Controller
             return response()->json([
                 'total_volunteer_hours'    => 0,
                 'total_volunteers'         => 0,
+                'total_completed_projects' => 0,
                 'total_beneficiaries'      => 0,
                 'average_volunteer_rating' => null,
                 'top_skills_utilised'      => [],
@@ -46,17 +47,9 @@ class NgoImpactController extends Controller
                 'trace'  => $e->getTraceAsString(),
             ]);
 
-            // Return safe empty data rather than crashing the UI
             return response()->json([
-                'total_volunteer_hours'    => 0,
-                'total_volunteers'         => 0,
-                'total_beneficiaries'      => 0,
-                'average_volunteer_rating' => null,
-                'top_skills_utilised'      => [],
-                'monthly_hours'            => [],
-                'recent_completed'         => [],
-                '_error'                   => 'Could not load impact data. Check server logs for details.',
-            ], 200); // return 200 so React does not throw on fetch
+                'message' => 'Could not load impact data. Check server logs for details.',
+            ], 500);
         }
     }
 }

@@ -12,7 +12,9 @@ class NgoProfileController extends Controller
     public function show(Request $request)
     {
         $user = $request->user();
-        $profile = NgoProfile::firstwhere('user_id', $user->id)->first();
+        $profile = NgoProfile::query()
+            ->where('user_id', '=', $user->id, 'and')
+            ->first();
 
         return response()->json($profile);
     }
@@ -31,7 +33,9 @@ class NgoProfileController extends Controller
             'contact_email' => 'nullable|email|max:255',
         ]);
 
-        $profile = NgoProfile::firstwhere('user_id', $user->id)->first();
+        $profile = NgoProfile::query()
+            ->where('user_id', '=', $user->id, 'and')
+            ->first();
 
         if (!$profile) {
             return response()->json(['error' => 'Profile not found'], 404);
@@ -47,7 +51,9 @@ class NgoProfileController extends Controller
     public function dashboardStats(Request $request)
 {
     $user = $request->user();
-    $ngoProfile = NgoProfile::firstwhere('user_id', $user->id)->first();
+        $ngoProfile = NgoProfile::query()
+            ->where('user_id', '=', $user->id, 'and')
+            ->first();
 
     if (!$ngoProfile) {
         return response()->json([
@@ -59,23 +65,29 @@ class NgoProfileController extends Controller
         ]);
     }
 
-    $opportunityIds = Opportunity::firstwhere('ngo_id', $ngoProfile->id)->pluck('id');
+    $opportunityIds = Opportunity::query()
+        ->where('ngo_id', '=', $ngoProfile->id, 'and')
+        ->pluck('id');
 
-    $activeOpportunities = Opportunity::firstwhere('ngo_id', $ngoProfile->id)
-        ->where('status', 'Published')
+    $activeOpportunities = Opportunity::query()
+        ->where('ngo_id', '=', $ngoProfile->id, 'and')
+        ->where('status', '=', 'Published', 'and')
         ->count();
 
-    $pendingApplications = Engagement::firstwhereIn('opportunity_id', $opportunityIds)
-        ->where('status', 'applied')
+    $pendingApplications = Engagement::query()
+        ->whereIn('opportunity_id', $opportunityIds, 'and', false)
+        ->where('status', '=', 'applied', 'and')
         ->count();
 
-    $totalVolunteers = Engagement::firstwhereIn('opportunity_id', $opportunityIds)
-        ->whereIn('status', ['accepted', 'briefed', 'active', 'completed'])
+    $totalVolunteers = Engagement::query()
+        ->whereIn('opportunity_id', $opportunityIds, 'and', false)
+        ->whereIn('status', ['accepted', 'briefed', 'active', 'completed'], 'and', false)
         ->distinct('volunteer_id')
         ->count('volunteer_id');
 
-    $hoursContributed = Engagement::firstwhereIn('opportunity_id', $opportunityIds)
-        ->where('status', 'completed')
+    $hoursContributed = Engagement::query()
+        ->whereIn('opportunity_id', $opportunityIds, 'and', false)
+        ->where('status', '=', 'completed', 'and')
         ->sum('hours_logged');
 
     $recentApplications = Engagement::with(['volunteer.user', 'opportunity'])

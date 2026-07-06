@@ -283,6 +283,24 @@ function csrfHeaders(extra = {}) {
     };
 }
 
+function requestCsrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.content || getCsrfToken();
+}
+
+async function refreshCsrfToken() {
+    try {
+        const res = await fetch("/csrf-token", {
+            headers: { "Accept": "application/json" },
+            credentials: "same-origin",
+        });
+
+        const data = await res.json().catch(() => ({}));
+        return data?.token || requestCsrfToken();
+    } catch {
+        return requestCsrfToken();
+    }
+}
+
 // ── NGO OPPORTUNITIES PAGE ────────────────────────────────────────────────────
 
 function NgoOpportunitiesPage() {
@@ -417,6 +435,7 @@ function NgoOpportunitiesPage() {
 function NgoDashboard({ user, setPage }) {
     const [viewingPassport, setViewingPassport] = useState(null);
     const [passportLoading, setPassportLoading] = useState(false);
+    const [statsError, setStatsError] = useState("");
     const [stats, setStats] = useState({
         active_opportunities: 0,
         pending_applications: 0,
@@ -426,15 +445,31 @@ function NgoDashboard({ user, setPage }) {
     });
     const [loading, setLoading] = useState(true);
 
+    const fetchStats = async () => {
+        setLoading(true);
+        setStatsError("");
+
+        try {
+            const res = await fetch("/ngo/dashboard-stats", { headers: { "Accept": "application/json" } });
+            if (!res.ok) {
+                throw new Error("Failed to load dashboard stats");
+            }
+
+            const data = await res.json();
+            setStats(data);
+        } catch {
+            setStatsError("Could not load dashboard stats. Please refresh and try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        fetch("/ngo/dashboard-stats", { headers: { "Accept": "application/json" } })
-            .then(res => res.json())
-            .then(data => { setStats(data); setLoading(false); })
-            .catch(() => setLoading(false));
+        fetchStats();
     }, []);
 
     const updateStatus = async (id, status) => {
-        await fetch(`/engagements/${id}/status`, {
+        const res = await fetch(`/engagements/${id}/status`, {
             method: "PATCH",
             headers: {
                 "Content-Type": "application/json",
@@ -442,6 +477,12 @@ function NgoDashboard({ user, setPage }) {
             },
             body: JSON.stringify({ status }),
         });
+
+        if (!res.ok) {
+            setStatsError("Could not update application status. Please try again.");
+            return;
+        }
+
         setStats(s => ({
             ...s,
             pending_applications: s.pending_applications - 1,
@@ -456,6 +497,12 @@ function NgoDashboard({ user, setPage }) {
                 <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Manage your volunteer programme</p>
             </div>
             <div style={{ padding: "24px 28px" }}>
+                {statsError && (
+                    <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.83rem", marginBottom: 16 }}>
+                        {statsError}
+                    </div>
+                )}
+
                 {/* Stats */}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
                     <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: "20px 22px", boxShadow: "0 1px 4px rgba(45,106,79,0.07)" }}>
@@ -667,7 +714,7 @@ function AdminDashboard({ user, setPage }) {
                         { icon: "🚩", label: "Flagged User Accounts",   value: loading ? "—" : stats.flagged_accounts,       color: "#FADBD8",  clickPage: "users"        },
                         { icon: "📥", label: "Pending NGO Reviews",     value: loading ? "—" : stats.pending_reviews,         color: "#FFF3CD",  clickPage: "verification" },
                         { icon: "✅", label: "Organisations Verified",  value: loading ? "—" : stats.organizations_verified,  color: "#D6F5E4",  clickPage: "verification" },
-                        { icon: "⏱", label: "Hours Logged (Platform)", value: loading ? "—" : stats.hours_logged,            color: "#EBF5EB",  clickPage: "analytics"   },
+                        { icon: "⏱", label: "Hours Logged", value: loading ? "—" : stats.hours_logged,            color: "#EBF5EB",  /*clickPage: "analytics"*/   },
                     ].map(s => (
                         <div key={s.label}
                             onClick={() => s.clickPage && setPage(s.clickPage)}
@@ -1954,10 +2001,26 @@ function ImpactDashboard() {
     const fetchSummary = () => {
         fetch("/ngo/impact", { headers: { "Accept": "application/json" } })
             .then(res => {
-                if (!res.ok) throw new Error("Failed to load impact data");
+                if (!res.ok) {
+                    return res.json()
+                        .then(body => {
+                            throw new Error(body?.message || "Failed to load impact data");
+                        })
+                        .catch(() => {
+                            throw new Error("Failed to load impact data");
+                        });
+                }
                 return res.json();
             })
-            .then(data => { setSummary(data); setLoading(false); setError(null); })
+            .then(data => {
+                if (data?._error) {
+                    throw new Error(data._error);
+                }
+
+                setSummary(data);
+                setLoading(false);
+                setError(null);
+            })
             .catch(err => { setError(err.message); setLoading(false); });
     };
 
@@ -2012,7 +2075,7 @@ function ImpactDashboard() {
                     {[
                         { icon: "⏱", label: "Total Hours Logged",    value: loading ? "—" : (summary?.total_volunteer_hours ?? 0),                             color: COLORS.light    },
                         { icon: "👥", label: "Volunteers Engaged",    value: loading ? "—" : (summary?.total_volunteers ?? 0),                                  color: "#D6F5E4"       },
-                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : (summary?.total_beneficiaries ?? 0),                               color: "#EBF5EB"       },
+                        { icon: "🌍", label: "Completed Projects", value: loading ? "—" : (summary?.total_completed_projects ?? 0),                         color: "#EBF5EB"       },
                         { icon: "⭐", label: "Avg. Volunteer Rating", value: loading ? "—" : (summary?.average_volunteer_rating ? `${summary.average_volunteer_rating}★` : "—"), color: COLORS.light },
                     ].map(s => (
                         <StatCard key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />
@@ -2173,6 +2236,16 @@ function AdminUsersPage() {
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [roleFilter, setRoleFilter] = useState("all");
+    const [showAddAdmin, setShowAddAdmin] = useState(false);
+    const [addingAdmin, setAddingAdmin] = useState(false);
+    const [addAdminError, setAddAdminError] = useState("");
+    const [addAdminSuccess, setAddAdminSuccess] = useState("");
+    const [newAdmin, setNewAdmin] = useState({
+        name: "",
+        email: "",
+        password: "",
+        password_confirmation: "",
+    });
     const [confirmDelete, setConfirmDelete] = useState(null);
     const [deleteInput, setDeleteInput] = useState("");
 
@@ -2223,6 +2296,94 @@ function AdminUsersPage() {
         fetchUsers();
     };
 
+    const resetAddAdminForm = () => {
+        setNewAdmin({ name: "", email: "", password: "", password_confirmation: "" });
+        setAddAdminError("");
+        setAddAdminSuccess("");
+    };
+
+    const openAddAdmin = () => {
+        resetAddAdminForm();
+        setShowAddAdmin(true);
+    };
+
+    const closeAddAdmin = () => {
+        setShowAddAdmin(false);
+        resetAddAdminForm();
+    };
+
+    const createAdmin = async () => {
+        if (!newAdmin.name || !newAdmin.email || !newAdmin.password || !newAdmin.password_confirmation) {
+            setAddAdminError("Please fill in all fields.");
+            return;
+        }
+
+        if (newAdmin.password !== newAdmin.password_confirmation) {
+            setAddAdminError("Passwords do not match.");
+            return;
+        }
+
+        setAddingAdmin(true);
+        setAddAdminError("");
+
+        try {
+            const submitCreateAdmin = async (csrfToken) => fetch("/admin/users", {
+                method: "POST",
+                headers: {
+                    ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    ...newAdmin,
+                    _token: csrfToken,
+                }),
+            });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitCreateAdmin(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitCreateAdmin(csrfToken);
+            }
+
+            const contentType = res.headers.get("content-type") || "";
+            if (res.redirected || !contentType.includes("application/json")) {
+                setAddAdminError("Session expired or unauthorized response. Please log out and log in again, then retry.");
+                setAddingAdmin(false);
+                return;
+            }
+
+            const data = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                const validationErrors = data?.errors
+                    ? Object.values(data.errors).flat().join(" ")
+                    : "";
+                setAddAdminError(validationErrors || data?.message || "Failed to add administrator.");
+                setAddingAdmin(false);
+                return;
+            }
+
+            if (!data?.user?.id) {
+                setAddAdminError("Server did not confirm user creation. Please try again.");
+                setAddingAdmin(false);
+                return;
+            }
+
+            setAddAdminSuccess("Administrator added successfully.");
+            fetchUsers();
+            setTimeout(() => {
+                closeAddAdmin();
+            }, 650);
+        } catch {
+            setAddAdminError("Network error. Please try again.");
+        }
+
+        setAddingAdmin(false);
+    };
+
     const roleColors = {
         volunteer: { bg: "#D6F5E4", color: COLORS.primary },
         ngo: { bg: "#EBF5EB", color: COLORS.dark },
@@ -2231,6 +2392,87 @@ function AdminUsersPage() {
 
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
+            {showAddAdmin && (
+                <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+                    <div style={{ background: COLORS.white, borderRadius: 16, width: "100%", maxWidth: 480, padding: 32 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                            <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.1rem", fontWeight: 700 }}>Add Administrator</h2>
+                            <button onClick={closeAddAdmin} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: COLORS.textMuted }}>✕</button>
+                        </div>
+
+                        <p style={{ margin: "0 0 16px", color: COLORS.textMuted, fontSize: "0.84rem" }}>
+                            Create a new account with administrator privileges.
+                        </p>
+
+                        {addAdminError && (
+                            <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.82rem", marginBottom: 12 }}>
+                                {addAdminError}
+                            </div>
+                        )}
+                        {addAdminSuccess && (
+                            <div style={{ background: "#D6F5E4", color: COLORS.primary, padding: "10px 14px", borderRadius: 8, fontSize: "0.82rem", marginBottom: 12 }}>
+                                {addAdminSuccess}
+                            </div>
+                        )}
+
+                        <div style={{ marginBottom: 12 }}>
+                            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Full Name</label>
+                            <input
+                                value={newAdmin.name}
+                                onChange={e => setNewAdmin(f => ({ ...f, name: e.target.value }))}
+                                placeholder="Administrator name"
+                                style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                            />
+                        </div>
+
+                        <div style={{ marginBottom: 12 }}>
+                            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Email</label>
+                            <input
+                                type="email"
+                                value={newAdmin.email}
+                                onChange={e => setNewAdmin(f => ({ ...f, email: e.target.value }))}
+                                placeholder="admin@example.org"
+                                style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                            />
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 20 }}>
+                            <div>
+                                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Password</label>
+                                <input
+                                    type="password"
+                                    value={newAdmin.password}
+                                    onChange={e => setNewAdmin(f => ({ ...f, password: e.target.value }))}
+                                    placeholder="Minimum 8 characters"
+                                    style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 5, textTransform: "uppercase", letterSpacing: "0.05em" }}>Confirm Password</label>
+                                <input
+                                    type="password"
+                                    value={newAdmin.password_confirmation}
+                                    onChange={e => setNewAdmin(f => ({ ...f, password_confirmation: e.target.value }))}
+                                    placeholder="Repeat password"
+                                    style={{ width: "100%", padding: "10px 14px", border: `1.5px solid ${COLORS.border}`, borderRadius: 8, fontSize: "0.9rem", color: COLORS.text, background: COLORS.surface, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                                />
+                            </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                            <button onClick={closeAddAdmin}
+                                style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                                Cancel
+                            </button>
+                            <button onClick={createAdmin} disabled={addingAdmin}
+                                style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: addingAdmin ? 0.7 : 1 }}>
+                                {addingAdmin ? "Adding..." : "Add Administrator"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Delete Confirm Modal */}
             {confirmDelete && (
                 <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
@@ -2353,6 +2595,30 @@ function AdminUsersPage() {
                             </tbody>
                         </table>
                     </div>
+                )}
+
+                {roleFilter === "admin" && (
+                    <button
+                        onClick={openAddAdmin}
+                        style={{
+                            position: "fixed",
+                            right: 28,
+                            bottom: 28,
+                            padding: "12px 18px",
+                            background: COLORS.primary,
+                            color: COLORS.white,
+                            border: "none",
+                            borderRadius: 999,
+                            fontSize: "0.86rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            boxShadow: "0 8px 22px rgba(27,67,50,0.24)",
+                            zIndex: 20,
+                        }}
+                    >
+                        + Add Administrator
+                    </button>
                 )}
             </div>
         </div>
@@ -2649,7 +2915,7 @@ function AdminAnalyticsPage() {
                         { icon: "🏢", label: "Registered NGOs", value: loading ? "—" : summary?.total_ngos ?? 0, color: "#D6F5E4" },
                         { icon: "✅", label: "Verified NGOs", value: loading ? "—" : summary?.verified_ngos ?? 0, color: "#EBF5EB" },
                         { icon: "⏱", label: "Total Hours Logged", value: loading ? "—" : summary?.total_hours ?? 0, color: COLORS.light },
-                        { icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : summary?.total_beneficiaries ?? 0, color: "#D6F5E4" },
+                        //{ icon: "🌍", label: "Beneficiaries Reached", value: loading ? "—" : summary?.total_beneficiaries ?? 0, color: "#D6F5E4" },
                         { icon: "📋", label: "Placements Completed", value: loading ? "—" : summary?.total_placements ?? 0, color: "#EBF5EB" },
                     ].map(s => (
                         <StatCard key={s.label} icon={s.icon} label={s.label} value={s.value} color={s.color} />

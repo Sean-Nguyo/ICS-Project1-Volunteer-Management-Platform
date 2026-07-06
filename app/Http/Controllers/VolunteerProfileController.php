@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Engagement;
+use App\Models\Skill;
 use App\Models\VolunteerProfile;
 use Illuminate\Http\Request;
 
@@ -11,7 +12,9 @@ class VolunteerProfileController extends Controller
     public function dashboardStats(Request $request)
     {
         $user = $request->user();
-        $profile = VolunteerProfile::firstwhere('user_id', $user->id)->first();
+        $profile = VolunteerProfile::query()
+            ->where('user_id', '=', $user->id, 'and')
+            ->first();
 
         if (!$profile) {
             return response()->json([
@@ -28,7 +31,23 @@ class VolunteerProfileController extends Controller
             ->latest()
             ->get();
 
-        $hoursLogged = $engagements->sum('hours_logged');
+        $hoursLogged = (int) round($engagements->reduce(function (float $total, $engagement) {
+            if (!is_null($engagement->hours_logged) && $engagement->hours_logged > 0) {
+                return $total + (float) $engagement->hours_logged;
+            }
+
+            if (is_null($engagement->started_at)) {
+                return $total;
+            }
+
+            $endedAt = $engagement->completed_at ?? now();
+
+            if ($endedAt->lessThanOrEqualTo($engagement->started_at)) {
+                return $total;
+            }
+
+            return $total + ($engagement->started_at->diffInMinutes($endedAt) / 60);
+        }, 0.0));
 
         $engagementsCount = $engagements->count();
 
@@ -71,7 +90,9 @@ class VolunteerProfileController extends Controller
     public function update(Request $request)
 {
     $user = $request->user();
-    $profile = VolunteerProfile::firstwhere('user_id', $user->id)->first();
+    $profile = VolunteerProfile::query()
+        ->where('user_id', '=', $user->id, 'and')
+        ->first();
 
     $request->validate([
         'bio'          => 'nullable|string',
@@ -88,7 +109,21 @@ class VolunteerProfileController extends Controller
     $profile->update($request->only(['bio', 'location', 'country', 'availability']));
 
     if ($request->has('skills')) {
-        $skillIds = \App\Models\Skill::firstwhereIn('name', $request->skills)->pluck('id');
+        $incomingSkills = collect($request->input('skills', []))
+            ->filter(fn ($name) => is_string($name) && trim($name) !== '')
+            ->map(fn ($name) => trim($name))
+            ->unique()
+            ->values();
+
+        $skillIds = $incomingSkills
+            ->map(fn ($name) => Skill::query()
+                ->firstOrCreate(
+                    ['name' => $name],
+                    ['category' => 'General']
+                )->id
+            )
+            ->all();
+
         $profile->skills()->sync($skillIds);
     }
 
@@ -110,7 +145,23 @@ class VolunteerProfileController extends Controller
 
     $engagements = $profile->engagements;
 
-    $hoursLogged = $engagements->sum('hours_logged');
+    $hoursLogged = (int) round($engagements->reduce(function (float $total, $engagement) {
+        if (!is_null($engagement->hours_logged) && $engagement->hours_logged > 0) {
+            return $total + (float) $engagement->hours_logged;
+        }
+
+        if (is_null($engagement->started_at)) {
+            return $total;
+        }
+
+        $endedAt = $engagement->completed_at ?? now();
+
+        if ($endedAt->lessThanOrEqualTo($engagement->started_at)) {
+            return $total;
+        }
+
+        return $total + ($engagement->started_at->diffInMinutes($endedAt) / 60);
+    }, 0.0));
     $placements  = $engagements->where('status', 'completed')->count();
     $ratings     = $engagements->whereNotNull('ngo_rating')->pluck('ngo_rating');
     $avgRating   = $ratings->count() > 0 ? round($ratings->avg(), 1) : null;

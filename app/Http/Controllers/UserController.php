@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -17,6 +18,39 @@ class UserController extends Controller
     {
         $users = User::latest('created_at')->paginate(50);
         return response()->json($users);
+    }
+
+    /**
+     * Create a new administrator account.
+     * Route: POST /admin/users
+     */
+    public function store(Request $request): JsonResponse
+    {
+        if (! $request->user() || ! $request->user()->isAdmin()) {
+            return response()->json(['message' => 'Forbidden'], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => $validated['password'],
+            'role' => 'admin',
+        ]);
+
+        // Admin accounts are provisioned internally, so mark them verified on creation.
+        $user->email_verified_at = now();
+        $user->save();
+
+        return response()->json([
+            'message' => 'Administrator added.',
+            'user' => $user,
+        ], 201);
     }
 
     /**
