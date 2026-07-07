@@ -56,4 +56,8 @@ class Engagement extends Model
     {
         return !is_null($this->volunteer_rating) && !is_null($this->ngo_rating);
     }
+    public function briefingDocs()
+{
+    return $this->hasMany(BriefingDoc::class);
+}
 }

@@ -58,6 +58,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/engagements/{engagement}/log-hours', [EngagementController::class, 'logHours']);
     Route::patch('/engagements/{engagement}/approve-hours', [EngagementController::class, 'approveHours']);
     Route::patch('/engagements/{engagement}/reject-hours', [EngagementController::class, 'rejectHours']);
+    Route::post('/engagements/{engagement}/briefing', [EngagementController::class, 'uploadBriefing']);
+    Route::get('/engagements/{engagement}/briefing/{doc}', [EngagementController::class, 'downloadBriefing']);
+    Route::patch('/engagements/{engagement}/confirm-start', [EngagementController::class, 'confirmStart']);
 
     // NGO Opportunity routes
     Route::get('/opportunities', [OpportunityController::class, 'index'])->name('opportunities.index');
