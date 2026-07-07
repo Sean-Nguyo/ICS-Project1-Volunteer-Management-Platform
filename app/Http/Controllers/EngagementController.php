@@ -49,22 +49,22 @@ class EngagementController extends Controller
     }
 
     // Volunteer sees their engagements
-    public function myEngagements(Request $request)
-    {
-        $user = $request->user();
-        $volunteerProfile = VolunteerProfile::where('user_id', $user->id)->first();
+public function myEngagements(Request $request)
+{
+    $user = $request->user();
+    $volunteerProfile = VolunteerProfile::where('user_id', $user->id)->first();
 
-        if (!$volunteerProfile) {
-            return response()->json([]);
-        }
-
-        $engagements = Engagement::with('opportunity.ngo')
-            ->where('volunteer_id', $volunteerProfile->id)
-            ->latest()
-            ->get();
-
-        return response()->json($engagements);
+    if (!$volunteerProfile) {
+        return response()->json([]);
     }
+
+    $engagements = Engagement::with(['opportunity.ngo', 'briefingDocs'])
+        ->where('volunteer_id', $volunteerProfile->id)
+        ->latest()
+        ->get();
+
+    return response()->json($engagements);
+}
 
     // NGO sees applications for their opportunities
     public function ngoApplications(Request $request)
@@ -220,6 +220,68 @@ public function rejectHours(Request $request, Engagement $engagement)
         'hours_pending' => null,
         'hours_note'    => null,
         'hours_status'  => 'none',
+    ]);
+
+    return response()->json($engagement);
+}
+public function uploadBriefing(Request $request, Engagement $engagement)
+{
+    $user = $request->user();
+    $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+    if (!$ngoProfile || $engagement->opportunity->ngo_id !== $ngoProfile->id) {
+        return response()->json(['error' => 'Unauthorized'], 403);
+    }
+
+    $request->validate([
+        'document' => 'required|file|mimes:pdf,doc,docx|max:5120',
+    ]);
+
+    $path = $request->file('document')->store('briefing-docs', 'public');
+    $originalName = $request->file('document')->getClientOriginalName();
+
+    $doc = \App\Models\BriefingDoc::create([
+        'engagement_id' => $engagement->id,
+        'file_path'     => $path,
+        'original_name' => $originalName,
+    ]);
+
+    $engagement->update(['status' => 'briefed', 'briefed_at' => now()]);
+
+    return response()->json($doc, 201);
+}
+
+public function downloadBriefing(Request $request, Engagement $engagement, \App\Models\BriefingDoc $doc)
+{
+    $user = $request->user();
+    $volunteerProfile = VolunteerProfile::where('user_id', $user->id)->first();
+    $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
+
+    $isVolunteer = $volunteerProfile && $engagement->volunteer_id === $volunteerProfile->id;
+    $isNgo = $ngoProfile && $engagement->opportunity->ngo_id === $ngoProfile->id;
+
+    if (!$isVolunteer && !$isNgo) {
+        return response()->json(['error' => 'Unauthorized'], 403);
+    }
+
+    return \Storage::disk('public')->download($doc->file_path, $doc->original_name);
+}
+public function confirmStart(Request $request, Engagement $engagement)
+{
+    $user = $request->user();
+    $volunteerProfile = VolunteerProfile::where('user_id', $user->id)->first();
+
+    if (!$volunteerProfile || $engagement->volunteer_id !== $volunteerProfile->id) {
+        return response()->json(['error' => 'Unauthorized'], 403);
+    }
+
+    if ($engagement->status !== 'briefed') {
+        return response()->json(['error' => 'Engagement is not in briefed status.'], 422);
+    }
+
+    $engagement->update([
+        'status'     => 'active',
+        'started_at' => now(),
     ]);
 
     return response()->json($engagement);

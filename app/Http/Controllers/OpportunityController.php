@@ -25,13 +25,13 @@ class OpportunityController extends Controller
         }
 
         // Volunteers see all published opportunities
-$opportunities = Opportunity::with('ngo')
+$opportunities = Opportunity::with(['ngo', 'skills'])
     ->where('status', 'Published')
     ->latest()
     ->get();
 
 // Add NGO rating to each opportunity
-$opportunities = $opportunities->map(function ($opp) {
+$opportunities = $opportunities->map(function ($opp) use ($user) {
     $ngoOpportunityIds = Opportunity::where('ngo_id', $opp->ngo_id)->pluck('id');
 
     $ratings = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
@@ -44,9 +44,35 @@ $opportunities = $opportunities->map(function ($opp) {
         ->whereIn('status', ['active', 'completed'])
         ->distinct('volunteer_id')
         ->count('volunteer_id');
+    
+    // Capacity tracking
+$filledSpots = Engagement::where('opportunity_id', $opp->id)
+    ->whereIn('status', ['applied', 'accepted', 'briefed', 'active'])
+    ->count();
 
+$opp->filled_spots = $filledSpots;
+$opp->spots_remaining = $opp->capacity ? max(0, $opp->capacity - $filledSpots) : null;
+$opp->is_full = $opp->capacity ? $filledSpots >= $opp->capacity : false;
+
+// Skill match score
+// Full matching engine score
+$volunteerProfile = \App\Models\VolunteerProfile::with('skills')
+    ->where('user_id', $user->id)
+    ->first();
+
+if ($volunteerProfile) {
+    $engine = new \App\Services\MatchingEngine();
+    $scores = $engine->computeScore($volunteerProfile, $opp);
+    $opp->match_score        = $scores['match_score'];
+    $opp->skill_score        = $scores['skill_score'];
+    $opp->availability_score = $scores['availability_score'];
+    $opp->location_score     = $scores['location_score'];
+} else {
+    $opp->match_score = null;
+}
     return $opp;
 });
+$opportunities = $opportunities->sortByDesc('match_score')->values();
 
 return response()->json($opportunities);
     }
@@ -86,7 +112,11 @@ return response()->json($opportunities);
             'schedule'    => $request->schedule ?? [],
             'status'      => $request->status ?? 'Draft',
         ]);
-
+// Sync skills
+if ($request->has('skills') && is_array($request->skills)) {
+    $skillIds = \App\Models\Skill::whereIn('name', $request->skills)->pluck('id');
+    $opportunity->skills()->sync($skillIds);
+}
         return response()->json($opportunity, 201);
     }
 
@@ -116,6 +146,11 @@ return response()->json($opportunities);
             'title', 'description', 'location', 'country',
             'starts_at', 'ends_at', 'capacity', 'schedule', 'status',
         ]));
+        // Sync skills
+if ($request->has('skills') && is_array($request->skills)) {
+    $skillIds = \App\Models\Skill::whereIn('name', $request->skills)->pluck('id');
+    $opportunity->skills()->sync($skillIds);
+}
 
         return response()->json($opportunity);
     }
