@@ -31,7 +31,7 @@ class VolunteerProfileController extends Controller
             ->latest()
             ->get();
 
-        $hoursLogged = (int) round($engagements->reduce(function (float $total, $engagement) {
+        $serviceHours = (int) round($engagements->reduce(function (float $total, $engagement) {
             if (!is_null($engagement->hours_logged) && $engagement->hours_logged > 0) {
                 return $total + (float) $engagement->hours_logged;
             }
@@ -48,6 +48,9 @@ class VolunteerProfileController extends Controller
 
             return $total + ($engagement->started_at->diffInMinutes($endedAt) / 60);
         }, 0.0));
+
+        $registrationHours = (int) max(0, floor($user->created_at?->diffInHours(now()) ?? 0));
+        $hoursLogged = max($registrationHours, $serviceHours);
 
         $engagementsCount = $engagements->count();
 

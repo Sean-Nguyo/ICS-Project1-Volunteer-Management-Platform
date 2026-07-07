@@ -119,6 +119,7 @@ function OpportunityForm({ onClose, onSaved, existing }) {
         ends_at: existing?.ends_at?.slice(0, 10) || "",
         capacity: existing?.capacity || "",
         status: existing?.status || "Draft",
+        skills: existing?.skills?.map(s => s.name) || [],
         schedule: existing?.schedule || { days: [], slots: [] },
     });
     const [saving, setSaving] = useState(false);
@@ -136,6 +137,13 @@ function OpportunityForm({ onClose, onSaved, existing }) {
             ...f.schedule,
             slots: f.schedule.slots.includes(s) ? f.schedule.slots.filter(x => x !== s) : [...f.schedule.slots, s]
         }
+    }));
+
+    const toggleSkill = (skill) => setForm(f => ({
+        ...f,
+        skills: f.skills.includes(skill)
+            ? f.skills.filter(x => x !== skill)
+            : [...f.skills, skill],
     }));
 
     const handleSave = async (status) => {
@@ -240,6 +248,18 @@ function OpportunityForm({ onClose, onSaved, existing }) {
                     <div>
                         <label style={labelStyle}>End Date *</label>
                         <input type="date" value={form.ends_at} onChange={e => setForm(f => ({ ...f, ends_at: e.target.value }))} style={inputStyle} />
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                    <label style={labelStyle}>Required Skills</label>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {allSkills.map(skill => (
+                            <button key={skill} onClick={() => toggleSkill(skill)}
+                                style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${form.skills.includes(skill) ? COLORS.primary : COLORS.border}`, background: form.skills.includes(skill) ? COLORS.light : COLORS.white, color: form.skills.includes(skill) ? COLORS.dark : COLORS.textMuted, fontSize: "0.82rem", fontWeight: form.skills.includes(skill) ? 600 : 400, cursor: "pointer", fontFamily: "inherit" }}>
+                                {form.skills.includes(skill) ? "✓ " : ""}{skill}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
@@ -825,11 +845,59 @@ function VolunteerOpportunitiesPage() {
     const [search, setSearch] = useState("");
     const [selected, setSelected] = useState(null);
     const [applied, setApplied] = useState([]);
+    const [applyingIds, setApplyingIds] = useState([]);
+
+    const applyToOpportunity = async (opportunityId) => {
+        if (applied.includes(opportunityId) || applyingIds.includes(opportunityId)) {
+            return;
+        }
+
+        setApplyingIds(ids => [...ids, opportunityId]);
+
+        try {
+            const res = await fetch("/engagements", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                },
+                body: JSON.stringify({ opportunity_id: opportunityId }),
+            });
+
+            if (res.ok) {
+                setApplied(a => [...new Set([...a, opportunityId])]);
+                return;
+            }
+
+            const data = await res.json().catch(() => ({}));
+            alert(data.error || data.message || "Could not apply.");
+        } catch {
+            alert("Network error. Could not apply.");
+        } finally {
+            setApplyingIds(ids => ids.filter(id => id !== opportunityId));
+        }
+    };
 
     useEffect(() => {
-        fetch("/opportunities", { headers: { "Accept": "application/json" } })
-            .then(res => res.json())
-            .then(data => { setOpportunities(data); setLoading(false); })
+        Promise.all([
+            fetch("/opportunities", { headers: { "Accept": "application/json" } }),
+            fetch("/engagements/my", { headers: { "Accept": "application/json" } }),
+        ])
+            .then(async ([oppRes, engagementsRes]) => {
+                const opportunitiesData = await oppRes.json().catch(() => []);
+                const engagementsData = await engagementsRes.json().catch(() => []);
+
+                setOpportunities(opportunitiesData);
+
+                // Consider any non-rejected/non-withdrawn engagement as already applied.
+                const appliedIds = engagementsData
+                    .filter(e => !["withdrawn", "rejected"].includes(e?.status))
+                    .map(e => e?.opportunity_id)
+                    .filter(Boolean);
+
+                setApplied([...new Set(appliedIds)]);
+                setLoading(false);
+            })
             .catch(() => setLoading(false));
     }, []);
 
@@ -851,18 +919,18 @@ function VolunteerOpportunitiesPage() {
                             <div>
                                 <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.3rem" }}>{selected.title}</h2>
                                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-                                 <span style={{ color: COLORS.textMuted, fontSize: "0.88rem" }}>{selected.ngo?.org_name}</span>
-                                  {selected.ngo?.verified_at && (
-                                 <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>✓ Verified</span>
-                                   )}
-                                 {selected.ngo_avg_rating ? (
-                                 <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
-                                 ★ {selected.ngo_avg_rating} ({selected.ngo_review_count} review{selected.ngo_review_count !== 1 ? "s" : ""})
-                                 </span>
-                                 ) : (
-                                 <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
-                                  )}
-                               </div>
+                                <span style={{ color: COLORS.textMuted, fontSize: "0.88rem" }}>{selected.ngo?.org_name}</span>
+                                {selected.ngo?.verified_at && (
+                                <span style={{ background: COLORS.light, color: COLORS.dark, fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20 }}>✓ Verified</span>
+                                )}
+                                {selected.ngo_avg_rating ? (
+                                <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
+                                ★ {selected.ngo_avg_rating} ({selected.ngo_review_count} review{selected.ngo_review_count !== 1 ? "s" : ""})
+                                </span>
+                                ) : (
+                                <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
+                                )}
+                            </div>
                             </div>
                         </div>
                         <p style={{ color: COLORS.text, lineHeight: 1.7, fontSize: "0.9rem", marginBottom: 20 }}>{selected.description}</p>
@@ -873,9 +941,9 @@ function VolunteerOpportunitiesPage() {
                         <div>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{ fontWeight: 700, fontSize: "0.88rem", color: COLORS.dark }}>{selected.ngo.org_name}</span>
-                         {selected.ngo.description && (
+                        {selected.ngo.description && (
                         <span style={{ fontSize: "0.82rem", color: COLORS.textMuted }}>· {selected.ngo.description.slice(0, 60)}{selected.ngo.description.length > 60 ? "..." : ""}</span>
-                         )}
+                        )}
                         </div>
                         <div style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{selected.ngo.sector || "NGO"} · {selected.ngo.location || selected.ngo.country}</div>
                         </div>
@@ -906,25 +974,10 @@ function VolunteerOpportunitiesPage() {
         Back
     </button>
     <button
-        disabled={applied.includes(selected.id)}
-        onClick={async () => {
-            const res = await fetch("/engagements", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-                },
-                body: JSON.stringify({ opportunity_id: selected.id }),
-            });
-            if (res.ok) {
-                setApplied(a => [...a, selected.id]);
-            } else {
-                const data = await res.json();
-                alert(data.error || "Could not apply.");
-            }
-        }}
+        disabled={applied.includes(selected.id) || applyingIds.includes(selected.id)}
+        onClick={() => applyToOpportunity(selected.id)}
         style={{ padding: "9px 20px", background: applied.includes(selected.id) ? COLORS.light : COLORS.primary, color: applied.includes(selected.id) ? COLORS.dark : COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-        {applied.includes(selected.id) ? "✓ Applied" : "Apply Now"}
+        {applied.includes(selected.id) ? "✓ Applied" : applyingIds.includes(selected.id) ? "Applying..." : "Apply Now"}
     </button>
 </div>
                     </div>
@@ -968,23 +1021,23 @@ function VolunteerOpportunitiesPage() {
                                 <p style={{ fontSize: "0.81rem", color: COLORS.textMuted, margin: "0 0 10px", lineHeight: 1.5, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{opp.description}</p>
                                 <div style={{ fontSize: "0.76rem", color: COLORS.textMuted, marginBottom: 12 }}>📍 {opp.location}, {opp.country}</div>
                                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                                 {opp.ngo_avg_rating ? (
-                                 <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
+                                {opp.ngo_avg_rating ? (
+                                <span style={{ fontSize: "0.76rem", color: "#856404", fontWeight: 600, background: "#FFF3CD", padding: "2px 8px", borderRadius: 20 }}>
                                 ★ {opp.ngo_avg_rating} ({opp.ngo_review_count} review{opp.ngo_review_count !== 1 ? "s" : ""})
-                                 </span>
-                                  ) : (
-                                 <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
-                                 )}
+                                </span>
+                                ) : (
+                                <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>No reviews yet</span>
+                                )}
                                 {opp.ngo_volunteers_count > 0 && (
                                 <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>· {opp.ngo_volunteers_count} volunteer{opp.ngo_volunteers_count !== 1 ? "s" : ""} engaged</span>
-                                 )}
+                                )}
                                 </div>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                     <span style={{ fontSize: "0.76rem", color: COLORS.textMuted }}>{opp.capacity ? `${opp.capacity} spots` : "Unlimited"}</span>
-                                    <button onClick={(e) => { e.stopPropagation(); setApplied(a => [...a, opp.id]); }}
-                                        disabled={applied.includes(opp.id)}
+                                    <button onClick={(e) => { e.stopPropagation(); applyToOpportunity(opp.id); }}
+                                        disabled={applied.includes(opp.id) || applyingIds.includes(opp.id)}
                                         style={{ padding: "6px 14px", background: applied.includes(opp.id) ? COLORS.light : COLORS.primary, color: applied.includes(opp.id) ? COLORS.dark : COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-                                        {applied.includes(opp.id) ? "✓ Applied" : "Apply"}
+                                        {applied.includes(opp.id) ? "✓ Applied" : applyingIds.includes(opp.id) ? "Applying..." : "Apply"}
                                     </button>
                                 </div>
                             </div>

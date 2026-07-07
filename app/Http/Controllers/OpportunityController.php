@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Opportunity;
 use App\Models\NgoProfile;
+use App\Models\Skill;
 use Illuminate\Http\Request;
 use App\Models\Engagement;
 use Inertia\Inertia;
@@ -18,7 +19,10 @@ class OpportunityController extends Controller
             $ngoProfile = NgoProfile::where('user_id', $user->id)->first();
 
             $opportunities = $ngoProfile
-                ? Opportunity::where('ngo_id', $ngoProfile->id)->latest()->get()
+                ? Opportunity::with('skills')
+                    ->where('ngo_id', $ngoProfile->id)
+                    ->latest()
+                    ->get()
                 : collect();
 
             return response()->json($opportunities);
@@ -64,6 +68,7 @@ return response()->json($opportunities);
             'ends_at'     => 'required|date|after:starts_at',
             'capacity'    => 'nullable|integer|min:1',
             'skills'      => 'nullable|array',
+            'skills.*'    => 'string|max:255',
             'schedule'    => 'nullable|array',
             'status'      => 'in:Draft,Published',
         ]);
@@ -87,7 +92,22 @@ return response()->json($opportunities);
             'status'      => $request->status ?? 'Draft',
         ]);
 
-        return response()->json($opportunity, 201);
+        $selectedSkills = collect($request->input('skills', []))
+            ->filter(fn($skill) => is_string($skill) && trim($skill) !== '')
+            ->map(fn($skill) => trim($skill))
+            ->unique()
+            ->values();
+
+        $skillIds = $selectedSkills
+            ->map(fn($skill) => Skill::firstOrCreate(
+                ['name' => $skill],
+                ['category' => 'General']
+            )->id)
+            ->values();
+
+        $opportunity->skills()->sync($skillIds);
+
+        return response()->json($opportunity->load('skills'), 201);
     }
 
     public function update(Request $request, Opportunity $opportunity)
@@ -108,6 +128,7 @@ return response()->json($opportunities);
             'ends_at'     => 'required|date|after:starts_at',
             'capacity'    => 'nullable|integer|min:1',
             'skills'      => 'nullable|array',
+            'skills.*'    => 'string|max:255',
             'schedule'    => 'nullable|array',
             'status'      => 'in:Draft,Published,Cancelled,Completed',
         ]);
@@ -117,7 +138,22 @@ return response()->json($opportunities);
             'starts_at', 'ends_at', 'capacity', 'schedule', 'status',
         ]));
 
-        return response()->json($opportunity);
+        $selectedSkills = collect($request->input('skills', []))
+            ->filter(fn($skill) => is_string($skill) && trim($skill) !== '')
+            ->map(fn($skill) => trim($skill))
+            ->unique()
+            ->values();
+
+        $skillIds = $selectedSkills
+            ->map(fn($skill) => Skill::firstOrCreate(
+                ['name' => $skill],
+                ['category' => 'General']
+            )->id)
+            ->values();
+
+        $opportunity->skills()->sync($skillIds);
+
+        return response()->json($opportunity->load('skills'));
     }
 
     public function updateStatus(Request $request, Opportunity $opportunity)
