@@ -118,9 +118,8 @@ const [form, setForm] = useState({
     ends_at: existing?.ends_at?.slice(0, 10) || "",
     capacity: existing?.capacity || "",
     status: existing?.status || "Draft",
-        skills: existing?.skills?.map(s => s.name) || [],
-    schedule: existing?.schedule || { days: [], slots: [] },
     skills: existing?.skills?.map(s => s.name) || [],
+    schedule: existing?.schedule || { days: [], slots: [] },
 });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -137,13 +136,6 @@ const [form, setForm] = useState({
             ...f.schedule,
             slots: f.schedule.slots.includes(s) ? f.schedule.slots.filter(x => x !== s) : [...f.schedule.slots, s]
         }
-    }));
-
-    const toggleSkill = (skill) => setForm(f => ({
-        ...f,
-        skills: f.skills.includes(skill)
-            ? f.skills.filter(x => x !== skill)
-            : [...f.skills, skill],
     }));
 
     const handleSave = async (status) => {
@@ -248,18 +240,6 @@ const [form, setForm] = useState({
                     <div>
                         <label style={labelStyle}>End Date *</label>
                         <input type="date" value={form.ends_at} onChange={e => setForm(f => ({ ...f, ends_at: e.target.value }))} style={inputStyle} />
-                    </div>
-                </div>
-
-                <div style={{ marginBottom: 16 }}>
-                    <label style={labelStyle}>Required Skills</label>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {allSkills.map(skill => (
-                            <button key={skill} onClick={() => toggleSkill(skill)}
-                                style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${form.skills.includes(skill) ? COLORS.primary : COLORS.border}`, background: form.skills.includes(skill) ? COLORS.light : COLORS.white, color: form.skills.includes(skill) ? COLORS.dark : COLORS.textMuted, fontSize: "0.82rem", fontWeight: form.skills.includes(skill) ? 600 : 400, cursor: "pointer", fontFamily: "inherit" }}>
-                                {form.skills.includes(skill) ? "✓ " : ""}{skill}
-                            </button>
-                        ))}
                     </div>
                 </div>
 
@@ -534,17 +514,27 @@ function NgoDashboard({ user, setPage }) {
     }, []);
 
     const updateStatus = async (id, status) => {
-        const res = await fetch(`/engagements/${id}/status`, {
+        const submitStatus = async (csrfToken) => fetch(`/engagements/${id}/status`, {
             method: "PATCH",
             headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                "X-CSRF-TOKEN": csrfToken,
             },
-            body: JSON.stringify({ status }),
+            credentials: "same-origin",
+            body: JSON.stringify({ status, _token: csrfToken }),
         });
 
+        let csrfToken = requestCsrfToken();
+        let res = await submitStatus(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitStatus(csrfToken);
+        }
+
         if (!res.ok) {
-            setStatsError("Could not update application status. Please try again.");
+            const data = await res.json().catch(() => ({}));
+            setStatsError(data.error || data.message || "Could not update application status. Please try again.");
             return;
         }
 
@@ -1445,20 +1435,34 @@ function LogHoursModal({ engagement, onClose, onSaved }) {
             return;
         }
         setSaving(true);
-        const res = await fetch(`/engagements/${engagement.id}/log-hours`, {
+
+        const submitHours = async (csrfToken) => fetch(`/engagements/${engagement.id}/log-hours`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                "X-CSRF-TOKEN": csrfToken,
             },
-            body: JSON.stringify({ hours: parseInt(hours), note }),
+            credentials: "same-origin",
+            body: JSON.stringify({ hours: parseInt(hours, 10), note, _token: csrfToken }),
         });
+
+        let csrfToken = requestCsrfToken();
+        let res = await submitHours(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitHours(csrfToken);
+        }
+
         setSaving(false);
         if (res.ok) {
             onSaved();
         } else {
-            const data = await res.json();
-            setError(data.error || "Failed to log hours.");
+            const contentType = res.headers.get("content-type") || "";
+            const data = contentType.includes("application/json")
+                ? await res.json().catch(() => ({}))
+                : {};
+            setError(data.error || data.message || "Failed to log hours.");
         }
     };
 
@@ -1531,6 +1535,64 @@ function EngagementsPage() {
 
     useEffect(() => { fetchEngagements(); }, []);
 
+    const downloadBriefingDoc = async (engagementId, docId, originalName) => {
+        try {
+            const res = await fetch(`/engagements/${engagementId}/briefing/${docId}`, {
+                method: "GET",
+                headers: { "Accept": "application/octet-stream" },
+                credentials: "same-origin",
+            });
+
+            if (!res.ok) {
+                alert("Could not download briefing document.");
+                return;
+            }
+
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = originalName || "briefing-document";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch {
+            alert("Could not download briefing document.");
+        }
+    };
+
+    const BriefingDocsList = ({ engagement }) => (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {engagement.briefing_docs?.length ? (
+                engagement.briefing_docs.map(doc => (
+                    <button
+                        key={doc.id}
+                        onClick={() => downloadBriefingDoc(engagement.id, doc.id, doc.original_name)}
+                        style={{
+                            padding: "5px 12px",
+                            background: COLORS.lighter,
+                            color: COLORS.primary,
+                            border: `1px solid ${COLORS.border}`,
+                            borderRadius: 7,
+                            fontSize: "0.78rem",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            textAlign: "left",
+                        }}
+                    >
+                        📄 {doc.original_name}
+                    </button>
+                ))
+            ) : (
+                <span style={{ fontSize: "0.75rem", color: COLORS.textMuted }}>
+                    No briefing documents uploaded yet.
+                </span>
+            )}
+        </div>
+    );
+
     const handleWithdraw = async (id) => {
         if (!confirm("Withdraw from this engagement?")) return;
         await fetch(`/engagements/${id}/withdraw`, {
@@ -1591,18 +1653,20 @@ function EngagementsPage() {
         fontSize: "0.72rem", fontWeight: 600, padding: "2px 8px", borderRadius: 20
     }}>{e.status}</span>
 </td>
-                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>{e.hours_logged || 0}h</td>
+                                        <td style={{ padding: "12px 14px", color: COLORS.text }}>
+                                            {(e.hours_logged || 0)}h
+                                            {e.hours_pending ? (
+                                                <span style={{ marginLeft: 6, fontSize: "0.75rem", color: COLORS.textMuted }}>
+                                                    (+{e.hours_pending}h pending)
+                                                </span>
+                                            ) : null}
+                                        </td>
                                         <td style={{ padding: "12px 14px", color: COLORS.textMuted }}>{e.applied_at?.slice(0, 10)}</td>
                                         <td style={{ padding: "12px 14px" }}>
                                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
 {e.status === "briefed" && (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {e.briefing_docs?.map(doc => (
-            <a key={doc.id} href={`/engagements/${e.id}/briefing/${doc.id}`}
-                style={{ padding: "5px 12px", background: COLORS.lighter, color: COLORS.primary, border: `1px solid ${COLORS.border}`, borderRadius: 7, fontSize: "0.78rem", fontWeight: 600, textDecoration: "none", display: "inline-block" }}>
-                📄 {doc.original_name}
-            </a>
-        ))}
+        <BriefingDocsList engagement={e} />
         <button onClick={async () => {
             const res = await fetch(`/engagements/${e.id}/confirm-start`, {
                 method: "PATCH",
@@ -1619,6 +1683,7 @@ function EngagementsPage() {
                                                 {/* Active status actions */}
                                                 {e.status === "active" && (
                                                     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                                        <BriefingDocsList engagement={e} />
                                                         <button
                                                             onClick={() => setLoggingHours(e)}
                                                             disabled={e.hours_status === "pending"}
@@ -1731,20 +1796,35 @@ function FeedbackPage({ engagement, onBack }) {
                     <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                         <button onClick={onBack} style={{ padding: "9px 20px", background: "transparent", color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Discard</button>
                         <button disabled={rating === 0} onClick={async () => {
-                          const res = await fetch(`/engagements/${engagement?.id}/feedback`, {
-                          method: "POST",
-                          headers: {
-                          "Content-Type": "application/json",
-                          "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-                           },
-                          body: JSON.stringify({
-                          rating,
-                          comment,
-                          type: "volunteer",
-                          }),
+                          const submitFeedback = async (csrfToken) => fetch(`/engagements/${engagement?.id}/feedback`, {
+                              method: "POST",
+                              headers: {
+                                  ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                                  "X-CSRF-TOKEN": csrfToken,
+                              },
+                              credentials: "same-origin",
+                              body: JSON.stringify({
+                                  rating,
+                                  comment,
+                                  type: "volunteer",
+                                  _token: csrfToken,
+                              }),
                           });
-                          if (res.ok) setSubmitted(true);
-                          else alert("Failed to submit feedback.");
+
+                          let csrfToken = requestCsrfToken();
+                          let res = await submitFeedback(csrfToken);
+
+                          if (res.status === 419) {
+                              csrfToken = await refreshCsrfToken();
+                              res = await submitFeedback(csrfToken);
+                          }
+
+                          if (res.ok) {
+                              setSubmitted(true);
+                          } else {
+                              const data = await res.json().catch(() => ({}));
+                              alert(data.error || data.message || "Failed to submit feedback.");
+                          }
                           }}
                             style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: rating === 0 ? 0.5 : 1 }}>
                             Submit Feedback
@@ -1768,6 +1848,69 @@ function PassportPage({ user }) {
             .catch(() => setLoading(false));
     }, []);
 
+    const toCsvCell = (value) => {
+        const stringValue = value === null || value === undefined ? "" : String(value);
+        return `"${stringValue.replace(/"/g, '""')}"`;
+    };
+
+    const downloadCsvReport = () => {
+        const rows = [];
+
+        rows.push(["Volunteer Passport Report"]);
+        rows.push(["Generated At", new Date().toLocaleString()]);
+        rows.push(["Volunteer", passport?.name || user?.name || "-"]);
+        rows.push(["Location", `${passport?.location ? `${passport.location}, ` : ""}${passport?.country || ""}`]);
+        rows.push([]);
+
+        rows.push(["Passport Summary"]);
+        rows.push(["Metric", "Value"]);
+        rows.push(["Total Hours", passport?.hours_logged ?? 0]);
+        rows.push(["Placements", passport?.placements ?? 0]);
+        rows.push(["Average Rating", passport?.avg_rating ?? "-"]);
+        rows.push(["Reliability", passport?.reliability !== null && passport?.reliability !== undefined ? `${passport.reliability}%` : "-"]);
+        rows.push([]);
+
+        rows.push(["Organisations Served"]);
+        rows.push(["Organisation"]);
+        if (passport?.ngos_served?.length) {
+            passport.ngos_served.forEach((org) => rows.push([org]));
+        } else {
+            rows.push(["No organisations served yet"]);
+        }
+        rows.push([]);
+
+        rows.push(["Placement History"]);
+        rows.push(["#", "Opportunity", "NGO", "Status", "Hours Logged", "NGO Rating"]);
+        if (passport?.engagements?.length) {
+            passport.engagements.forEach((engagement, index) => {
+                rows.push([
+                    index + 1,
+                    engagement.opportunity?.title ?? "-",
+                    engagement.opportunity?.ngo?.org_name ?? "-",
+                    engagement.status ?? "-",
+                    engagement.hours_logged ?? 0,
+                    engagement.ngo_rating ?? "-",
+                ]);
+            });
+        } else {
+            rows.push(["", "No placements yet", "", "", "", ""]);
+        }
+
+        const csv = rows
+            .map((row) => row.map(toCsvCell).join(","))
+            .join("\n");
+
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `volunteer-passport-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    };
+
     if (loading) return (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: COLORS.surface }}>
             <div style={{ color: COLORS.textMuted }}>Loading passport...</div>
@@ -1776,9 +1919,15 @@ function PassportPage({ user }) {
 
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
-            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
-                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Volunteer Passport</h1>
-                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Your verified record of service</p>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Volunteer Passport</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Your verified record of service</p>
+                </div>
+                <button onClick={downloadCsvReport} disabled={loading || !passport}
+                    style={{ padding: "7px 16px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: loading || !passport ? "default" : "pointer", fontFamily: "inherit", opacity: loading || !passport ? 0.6 : 1 }}>
+                    Download report
+                </button>
             </div>
             <div style={{ padding: "24px 28px" }}>
                 {/* Passport Card */}
@@ -1875,24 +2024,35 @@ function BriefingUploadForm({ engagement, onDone }) {
         setSaving(true);
         setError("");
 
-        const formData = new FormData();
-        formData.append("document", file);
-        formData.append("_method", "POST");
+        const submitUpload = async (csrfToken) => {
+            const formData = new FormData();
+            formData.append("document", file);
 
-        const res = await fetch(`/engagements/${engagement.id}/briefing`, {
-            method: "POST",
-            headers: {
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-            },
-            body: formData,
-        });
+            return fetch(`/engagements/${engagement.id}/briefing`, {
+                method: "POST",
+                headers: {
+                    ...csrfHeaders({ "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
+                },
+                credentials: "same-origin",
+                body: formData,
+            });
+        };
+
+        let csrfToken = requestCsrfToken();
+        let res = await submitUpload(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitUpload(csrfToken);
+        }
 
         setSaving(false);
         if (res.ok) {
             onDone();
         } else {
             const data = await res.json().catch(() => ({}));
-            setError(data.error || "Upload failed.");
+            setError(data.error || data.message || "Upload failed.");
         }
     };
 
@@ -1907,7 +2067,7 @@ function BriefingUploadForm({ engagement, onDone }) {
                 {file && <div style={{ fontSize: "0.78rem", color: COLORS.accent, marginTop: 6 }}>✓ {file.name}</div>}
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                <button disabled={!file || saving} onClick={handleUpload}
+                <button type="button" disabled={!file || saving} onClick={handleUpload}
                     style={{ padding: "9px 20px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", opacity: !file ? 0.5 : 1 }}>
                     {saving ? "Uploading..." : "Upload & Mark Briefed"}
                 </button>
@@ -1924,17 +2084,32 @@ function NgoRatingForm({ engagement, onDone }) {
     const handleSubmit = async () => {
         if (rating === 0) return;
         setSaving(true);
-        const res = await fetch(`/engagements/${engagement.id}/feedback`, {
+
+        const submitRating = async (csrfToken) => fetch(`/engagements/${engagement.id}/feedback`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                "X-CSRF-TOKEN": csrfToken,
             },
-            body: JSON.stringify({ rating, comment, type: "ngo" }),
+            credentials: "same-origin",
+            body: JSON.stringify({ rating, comment, type: "ngo", _token: csrfToken }),
         });
+
+        let csrfToken = requestCsrfToken();
+        let res = await submitRating(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitRating(csrfToken);
+        }
+
         setSaving(false);
-        if (res.ok) onDone();
-        else alert("Failed to submit rating.");
+        if (res.ok) {
+            onDone();
+        } else {
+            const data = await res.json().catch(() => ({}));
+            alert(data.error || data.message || "Failed to submit rating.");
+        }
     };
 
     return (
@@ -1994,14 +2169,61 @@ function NgoApplicationsPage() {
     useEffect(() => { fetchApplications(); }, []);
 
     const updateStatus = async (id, status) => {
-        await fetch(`/engagements/${id}/status`, {
+        const submitStatus = async (csrfToken) => fetch(`/engagements/${id}/status`, {
             method: "PATCH",
             headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                "X-CSRF-TOKEN": csrfToken,
             },
-            body: JSON.stringify({ status }),
+            credentials: "same-origin",
+            body: JSON.stringify({ status, _token: csrfToken }),
         });
+
+        let csrfToken = requestCsrfToken();
+        let res = await submitStatus(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitStatus(csrfToken);
+        }
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            alert(data.error || data.message || "Could not update application status.");
+            return;
+        }
+
+        fetchApplications();
+    };
+
+    const updateHoursStatus = async (id, action) => {
+        const endpoint = action === "approve"
+            ? `/engagements/${id}/approve-hours`
+            : `/engagements/${id}/reject-hours`;
+
+        const submitHoursStatus = async (csrfToken) => fetch(endpoint, {
+            method: "PATCH",
+            headers: {
+                ...csrfHeaders({ "Accept": "application/json" }),
+                "X-CSRF-TOKEN": csrfToken,
+            },
+            credentials: "same-origin",
+        });
+
+        let csrfToken = requestCsrfToken();
+        let res = await submitHoursStatus(csrfToken);
+
+        if (res.status === 419) {
+            csrfToken = await refreshCsrfToken();
+            res = await submitHoursStatus(csrfToken);
+        }
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            alert(data.error || data.message || "Could not update logged hours.");
+            return;
+        }
+
         fetchApplications();
     };
 
@@ -2167,20 +2389,12 @@ function NgoApplicationsPage() {
                                                     ⏳ {app.hours_pending}h — {app.hours_note || "No note"}
                                                 </span>
                                                 <button onClick={async () => {
-                                                    await fetch(`/engagements/${app.id}/reject-hours`, {
-                                                        method: "PATCH",
-                                                        headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
-                                                    });
-                                                    fetchApplications();
+                                                    await updateHoursStatus(app.id, "reject");
                                                 }} style={{ padding: "3px 8px", background: "transparent", color: COLORS.danger, border: `1px solid ${COLORS.danger}`, borderRadius: 5, fontSize: "0.72rem", cursor: "pointer", fontFamily: "inherit" }}>
                                                     ✕
                                                 </button>
                                                 <button onClick={async () => {
-                                                    await fetch(`/engagements/${app.id}/approve-hours`, {
-                                                        method: "PATCH",
-                                                        headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
-                                                    });
-                                                    fetchApplications();
+                                                    await updateHoursStatus(app.id, "approve");
                                                 }} style={{ padding: "3px 8px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 5, fontSize: "0.72rem", cursor: "pointer", fontFamily: "inherit" }}>
                                                     ✓
                                                 </button>
@@ -2252,14 +2466,99 @@ function NgoApplicationsPage() {
 // ── IMPACT DASHBOARD ──────────────────────────────────────────────────────────
 function ImpactDashboard() {
     const [summary, setSummary] = useState(null);
+    const [dashboardStats, setDashboardStats] = useState({
+        total_volunteers: 0,
+        hours_contributed: 0,
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    const toCsvCell = (value) => {
+        const stringValue = value === null || value === undefined ? "" : String(value);
+        return `"${stringValue.replace(/"/g, '""')}"`;
+    };
+
+    const downloadCsvReport = () => {
+        const rows = [];
+
+        rows.push(["Impact Dashboard Report"]);
+        rows.push(["Generated At", new Date().toLocaleString()]);
+        rows.push([]);
+
+        rows.push(["Headline Metrics"]);
+        rows.push(["Metric", "Value"]);
+        rows.push(["Total Hours Logged", dashboardStats?.hours_contributed ?? 0]);
+        rows.push(["Volunteers Engaged", dashboardStats?.total_volunteers ?? 0]);
+        rows.push(["Completed Projects", summary?.total_completed_projects ?? 0]);
+        rows.push(["Average Volunteer Rating", summary?.average_volunteer_rating ?? "-"]);
+        rows.push([]);
+
+        rows.push(["Monthly Volunteer Hours"]);
+        rows.push(["Month", "Hours", "Placements", "Beneficiaries"]);
+        if (summary?.monthly_hours?.length) {
+            summary.monthly_hours.forEach((item) => {
+                rows.push([
+                    item.month,
+                    item.hours ?? 0,
+                    item.placements ?? 0,
+                    item.beneficiaries ?? 0,
+                ]);
+            });
+        } else {
+            rows.push(["No data", "", "", ""]);
+        }
+        rows.push([]);
+
+        rows.push(["Top Skills Utilised"]);
+        rows.push(["Skill", "Count"]);
+        if (summary?.top_skills_utilised && Object.keys(summary.top_skills_utilised).length) {
+            Object.entries(summary.top_skills_utilised).forEach(([skill, count]) => {
+                rows.push([skill, count]);
+            });
+        } else {
+            rows.push(["No data", ""]);
+        }
+        rows.push([]);
+
+        rows.push(["Recent Completed Engagements"]);
+        rows.push(["Volunteer", "Opportunity", "Hours", "Rating", "Beneficiaries"]);
+        if (summary?.recent_completed?.length) {
+            summary.recent_completed.forEach((item) => {
+                rows.push([
+                    item.volunteer_name ?? "-",
+                    item.opportunity_title ?? "-",
+                    item.hours_logged ?? 0,
+                    item.volunteer_rating ?? "-",
+                    item.impact_data?.beneficiaries_reached ?? "-",
+                ]);
+            });
+        } else {
+            rows.push(["No data", "", "", "", ""]);
+        }
+
+        const csv = rows
+            .map((row) => row.map(toCsvCell).join(","))
+            .join("\n");
+
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `impact-dashboard-report-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    };
+
     const fetchSummary = () => {
-        fetch("/ngo/impact", { headers: { "Accept": "application/json" } })
-            .then(res => {
-                if (!res.ok) {
-                    return res.json()
+        Promise.all([
+            fetch("/ngo/impact", { headers: { "Accept": "application/json" } }),
+            fetch("/ngo/dashboard-stats", { headers: { "Accept": "application/json" } }),
+        ])
+            .then(async ([impactRes, statsRes]) => {
+                if (!impactRes.ok) {
+                    return impactRes.json()
                         .then(body => {
                             throw new Error(body?.message || "Failed to load impact data");
                         })
@@ -2267,14 +2566,22 @@ function ImpactDashboard() {
                             throw new Error("Failed to load impact data");
                         });
                 }
-                return res.json();
-            })
-            .then(data => {
-                if (data?._error) {
-                    throw new Error(data._error);
+
+                if (!statsRes.ok) {
+                    throw new Error("Failed to load dashboard stats");
                 }
 
-                setSummary(data);
+                const [impactData, statsData] = await Promise.all([
+                    impactRes.json(),
+                    statsRes.json(),
+                ]);
+
+                if (impactData?._error) {
+                    throw new Error(impactData._error);
+                }
+
+                setSummary(impactData);
+                setDashboardStats(statsData);
                 setLoading(false);
                 setError(null);
             })
@@ -2319,10 +2626,16 @@ function ImpactDashboard() {
                     <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Impact Dashboard</h1>
                     <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Data for funder reporting and programme review</p>
                 </div>
-                <button onClick={fetchSummary}
-                    style={{ padding: "7px 16px", background: COLORS.surface, color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-                    ↻ Refresh
-                </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                    <button onClick={downloadCsvReport}
+                        style={{ padding: "7px 16px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                        Download report
+                    </button>
+                    <button onClick={fetchSummary}
+                        style={{ padding: "7px 16px", background: COLORS.surface, color: COLORS.primary, border: `1.5px solid ${COLORS.primary}`, borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+                        ↻ Refresh
+                    </button>
+                </div>
             </div>
 
             <div style={{ padding: "24px 28px" }}>
@@ -2330,8 +2643,8 @@ function ImpactDashboard() {
                 {/* ── Headline metric cards ───────────────────────────── */}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 24 }}>
                     {[
-                        { icon: "⏱", label: "Total Hours Logged",    value: loading ? "—" : (summary?.total_volunteer_hours ?? 0),                             color: COLORS.light    },
-                        { icon: "👥", label: "Volunteers Engaged",    value: loading ? "—" : (summary?.total_volunteers ?? 0),                                  color: "#D6F5E4"       },
+                        { icon: "⏱", label: "Total Hours Logged",    value: loading ? "—" : (dashboardStats?.hours_contributed ?? 0),                             color: COLORS.light    },
+                        { icon: "👥", label: "Volunteers Engaged",    value: loading ? "—" : (dashboardStats?.total_volunteers ?? 0),                                  color: "#D6F5E4"       },
                         { icon: "🌍", label: "Completed Projects", value: loading ? "—" : (summary?.total_completed_projects ?? 0),                         color: "#EBF5EB"       },
                         { icon: "⭐", label: "Avg. Volunteer Rating", value: loading ? "—" : (summary?.average_volunteer_rating ? `${summary.average_volunteer_rating}★` : "—"), color: COLORS.light },
                     ].map(s => (
@@ -2377,8 +2690,8 @@ function ImpactDashboard() {
                     )}
                 </div>
 
-                {/* ── Two-column row: skills + beneficiaries ─────────── */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+                {/* ── Full-width skills row ──────────────────────────── */}
+                <div style={{ marginBottom: 20 }}>
 
                     {/* Top skills utilised */}
                     <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
@@ -2415,7 +2728,7 @@ function ImpactDashboard() {
                         )}
                     </div>
 
-                    {/* Beneficiaries by month */}
+                    {/* Beneficiaries by month
                     <div style={{ background: COLORS.white, border: `1px solid ${COLORS.border}`, borderRadius: 14, padding: 24 }}>
                         <h3 style={{ margin: "0 0 16px", fontSize: "0.95rem", fontWeight: 700, color: COLORS.dark }}>Beneficiaries by Month</h3>
                         {loading ? (
@@ -2438,6 +2751,7 @@ function ImpactDashboard() {
                             </div>
                         )}
                     </div>
+                    */}
                 </div>
 
                 {/* ── Recent completed engagements table ─────────────── */}
@@ -3157,11 +3471,82 @@ function AdminAnalyticsPage() {
         ? Math.max(...summary.registrations_over_time.map(m => m.count), 1)
         : 1;
 
+    const healthRows = [
+        { metric: "Average Match Score (Platform)", value: summary?.avg_match_score ? `${Math.round(summary.avg_match_score * 100)}%` : "—", status: "healthy" },
+        { metric: "No-Show Rate (Last 30 Days)", value: summary?.no_show_rate !== null && summary?.no_show_rate !== undefined ? `${summary.no_show_rate}%` : "—", status: summary?.no_show_rate > 10 ? "warn" : "healthy" },
+        { metric: "Email Delivery Success Rate", value: summary?.email_delivery_rate !== null && summary?.email_delivery_rate !== undefined ? `${summary.email_delivery_rate}%` : "—", status: "healthy" },
+        { metric: "Volunteer Profile Completion Rate", value: summary?.profile_completion_rate !== null && summary?.profile_completion_rate !== undefined ? `${summary.profile_completion_rate}%` : "—", status: summary?.profile_completion_rate < 60 ? "warn" : "healthy" },
+        { metric: "Avg. Days from Apply → Accept", value: summary?.avg_days_to_accept !== null && summary?.avg_days_to_accept !== undefined ? `${summary.avg_days_to_accept} days` : "—", status: "healthy" },
+    ];
+
+    const toCsvCell = (value) => {
+        const stringValue = value === null || value === undefined ? "" : String(value);
+        return `"${stringValue.replace(/"/g, '""')}"`;
+    };
+
+    const downloadCsvReport = () => {
+        const rows = [];
+
+        rows.push(["Platform Analytics Report"]);
+        rows.push(["Generated At", new Date().toLocaleString()]);
+        rows.push([]);
+
+        rows.push(["Platform-wide Metrics"]);
+        rows.push(["Metric", "Value"]);
+        rows.push(["Total Volunteers", summary?.total_volunteers ?? 0]);
+        rows.push(["Registered NGOs", summary?.total_ngos ?? 0]);
+        rows.push(["Verified NGOs", summary?.verified_ngos ?? 0]);
+        rows.push(["Total Hours Logged", summary?.total_hours ?? 0]);
+        rows.push(["Placements Completed", summary?.total_placements ?? 0]);
+        rows.push([]);
+
+        rows.push(["New Registrations (Monthly)"]);
+        rows.push(["Month", "Count"]);
+        if (summary?.registrations_over_time?.length) {
+            summary.registrations_over_time.forEach((item) => {
+                rows.push([item.month, item.count ?? 0]);
+            });
+        } else {
+            rows.push(["No data", ""]);
+        }
+        rows.push([]);
+
+        rows.push(["Platform Health Indicators"]);
+        rows.push(["Metric", "Value", "Status"]);
+        healthRows.forEach((row) => {
+            rows.push([
+                row.metric,
+                row.value,
+                row.status === "healthy" ? "Healthy" : "Monitor",
+            ]);
+        });
+
+        const csv = rows
+            .map((row) => row.map(toCsvCell).join(","))
+            .join("\n");
+
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `platform-analytics-report-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+    };
+
     return (
         <div style={{ flex: 1, background: COLORS.surface, overflowY: "auto" }}>
-            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white }}>
-                <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Platform Analytics</h1>
-                <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Platform-wide operational statistics</p>
+            <div style={{ padding: "18px 28px", borderBottom: `1px solid ${COLORS.border}`, background: COLORS.white, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: COLORS.text }}>Platform Analytics</h1>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.8rem", color: COLORS.textMuted }}>Platform-wide operational statistics</p>
+                </div>
+                <button onClick={downloadCsvReport} disabled={loading || !summary}
+                    style={{ padding: "7px 16px", background: COLORS.primary, color: COLORS.white, border: "none", borderRadius: 8, fontSize: "0.8rem", fontWeight: 600, cursor: loading || !summary ? "default" : "pointer", fontFamily: "inherit", opacity: loading || !summary ? 0.6 : 1 }}>
+                    Download report
+                </button>
             </div>
 
             <div style={{ padding: "24px 28px" }}>
@@ -3217,13 +3602,7 @@ function AdminAnalyticsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {[
-                                    { metric: "Average Match Score (Platform)", value: summary?.avg_match_score ? `${Math.round(summary.avg_match_score * 100)}%` : "—", status: "healthy" },
-                                    { metric: "No-Show Rate (Last 30 Days)", value: summary?.no_show_rate ? `${summary.no_show_rate}%` : "—", status: summary?.no_show_rate > 10 ? "warn" : "healthy" },
-                                    { metric: "Email Delivery Success Rate", value: summary?.email_delivery_rate ? `${summary.email_delivery_rate}%` : "—", status: "healthy" },
-                                    { metric: "Volunteer Profile Completion Rate", value: summary?.profile_completion_rate ? `${summary.profile_completion_rate}%` : "—", status: summary?.profile_completion_rate < 60 ? "warn" : "healthy" },
-                                    { metric: "Avg. Days from Apply → Accept", value: summary?.avg_days_to_accept ? `${summary.avg_days_to_accept} days` : "—", status: "healthy" },
-                                ].map((row, i) => (
+                                {healthRows.map((row, i) => (
                                     <tr key={i} style={{ borderBottom: `1px solid ${COLORS.border}` }}>
                                         <td style={{ padding: "12px 14px", color: COLORS.text }}>{row.metric}</td>
                                         <td style={{ padding: "12px 14px", fontWeight: 600, color: COLORS.dark }}>{row.value}</td>

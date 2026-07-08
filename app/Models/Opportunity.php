@@ -43,7 +43,8 @@ class Opportunity extends Model
     public function isFull()
     {
         return $this->capacity && $this->engagements()
-            ->whereIn('status', ['applied', 'accepted', 'briefed', 'active'])
-            ->count() >= $this->capacity;
+            ->whereIn('status', ['accepted', 'briefed', 'active', 'completed'])
+            ->distinct('volunteer_id')
+            ->count('volunteer_id') >= $this->capacity;
     }
 }

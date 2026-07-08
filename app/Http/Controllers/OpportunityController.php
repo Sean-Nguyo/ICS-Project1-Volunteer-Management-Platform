@@ -36,23 +36,24 @@ $opportunities = Opportunity::with(['ngo', 'skills'])
 
 // Add NGO rating to each opportunity
 $opportunities = $opportunities->map(function ($opp) use ($user) {
-    $ngoOpportunityIds = Opportunity::where('ngo_id', $opp->ngo_id)->pluck('id');
-
-    $ratings = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
+    $ratings = Engagement::where('opportunity_id', $opp->id)
         ->whereNotNull('volunteer_rating')
         ->pluck('volunteer_rating');
 
     $opp->ngo_avg_rating = $ratings->count() > 0 ? round($ratings->avg(), 1) : null;
     $opp->ngo_review_count = $ratings->count();
+
+    $ngoOpportunityIds = Opportunity::where('ngo_id', $opp->ngo_id)->pluck('id');
     $opp->ngo_volunteers_count = Engagement::whereIn('opportunity_id', $ngoOpportunityIds)
         ->whereIn('status', ['active', 'completed'])
         ->distinct('volunteer_id')
         ->count('volunteer_id');
     
-    // Capacity tracking
+    // Capacity tracking based on accepted volunteers only.
 $filledSpots = Engagement::where('opportunity_id', $opp->id)
-    ->whereIn('status', ['applied', 'accepted', 'briefed', 'active'])
-    ->count();
+    ->whereIn('status', ['accepted', 'briefed', 'active', 'completed'])
+    ->distinct('volunteer_id')
+    ->count('volunteer_id');
 
 $opp->filled_spots = $filledSpots;
 $opp->spots_remaining = $opp->capacity ? max(0, $opp->capacity - $filledSpots) : null;

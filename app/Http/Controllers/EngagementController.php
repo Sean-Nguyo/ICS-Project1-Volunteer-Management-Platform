@@ -7,6 +7,7 @@ use App\Models\NgoProfile;
 use App\Models\Opportunity;
 use App\Models\VolunteerProfile;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class EngagementController extends Controller
 {
@@ -233,9 +234,16 @@ public function uploadBriefing(Request $request, Engagement $engagement)
         return response()->json(['error' => 'Unauthorized'], 403);
     }
 
-    $request->validate([
+    $validator = Validator::make($request->all(), [
         'document' => 'required|file|mimes:pdf,doc,docx|max:5120',
     ]);
+
+    if ($validator->fails()) {
+        return response()->json([
+            'error' => 'Invalid briefing document.',
+            'errors' => $validator->errors(),
+        ], 422);
+    }
 
     $path = $request->file('document')->store('briefing-docs', 'public');
     $originalName = $request->file('document')->getClientOriginalName();

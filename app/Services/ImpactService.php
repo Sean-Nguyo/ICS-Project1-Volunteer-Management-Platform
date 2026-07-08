@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Engagement;
 use App\Models\NgoProfile;
+use App\Models\Opportunity;
 use App\Models\User;
 use App\Models\VolunteerProfile;
 use Illuminate\Support\Collection;
@@ -23,6 +24,11 @@ class ImpactService
             ->with(['opportunity', 'volunteer.user'])
             ->get();
 
+        $opportunities = Opportunity::query()
+            ->where('ngo_id', $ngo->id)
+            ->with('skills:id,name')
+            ->get();
+
         return [
             'total_volunteer_hours'    => (int) $engagements->sum('hours_logged'),
             'total_volunteers'         => $engagements->pluck('volunteer_id')->unique()->count(),
@@ -32,7 +38,7 @@ class ImpactService
             ),
             // Safe average — returns null instead of crashing on empty
             'average_volunteer_rating' => $this->safeAvgRating($engagements),
-            'top_skills_utilised'      => $this->aggregateSkills($engagements),
+            'top_skills_utilised'      => $this->aggregateOpportunitySkills($opportunities),
             'monthly_hours'            => $this->groupByMonth($engagements),
             'recent_completed'         => $this->recentCompleted($engagements),
         ];
@@ -162,6 +168,34 @@ class ImpactService
         }
 
         // Sort by usage count desc, then skill name asc for deterministic ordering.
+        uksort($counts, function (string $a, string $b) use ($counts): int {
+            if ($counts[$a] === $counts[$b]) {
+                return strcasecmp($a, $b);
+            }
+
+            return $counts[$b] <=> $counts[$a];
+        });
+
+        return array_slice($counts, 0, 8, true);
+    }
+
+    private function aggregateOpportunitySkills(Collection $opportunities): array
+    {
+        $counts = [];
+
+        foreach ($opportunities as $opportunity) {
+            foreach ($opportunity->skills as $skill) {
+                $name = trim((string) $skill->name);
+
+                if ($name === '') {
+                    continue;
+                }
+
+                $canonical = mb_convert_case($name, MB_CASE_TITLE, 'UTF-8');
+                $counts[$canonical] = ($counts[$canonical] ?? 0) + 1;
+            }
+        }
+
         uksort($counts, function (string $a, string $b) use ($counts): int {
             if ($counts[$a] === $counts[$b]) {
                 return strcasecmp($a, $b);
