@@ -269,6 +269,7 @@ class ImpactService
             ->map(fn($e) => [
                 'id'                => $e->id,
                 'volunteer_name'    => optional($e->volunteer)->user->name ?? '—',
+                'volunteer_email'   => optional($e->volunteer)->user->email ?? '—',
                 'opportunity_title' => optional($e->opportunity)->title ?? '—',
                 'hours_logged'      => $e->hours_logged ?? 0,
                 'volunteer_rating'  => $e->volunteer_rating,

@@ -372,20 +372,66 @@ function NgoOpportunitiesPage() {
 
     const handleDelete = async (id) => {
         if (!confirm("Delete this opportunity?")) return;
-        await fetch(`/opportunities/${id}`, {
-            method: "DELETE",
-            headers: { "X-CSRF-TOKEN": getCsrfToken() }
-        });
-        fetchOpportunities();
+
+        try {
+            const submitDelete = async (csrfToken) => fetch(`/opportunities/${id}`, {
+                method: "DELETE",
+                headers: {
+                    ...csrfHeaders({ "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
+                },
+                credentials: "same-origin",
+            });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitDelete(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitDelete(csrfToken);
+            }
+
+            if (!res.ok) {
+                throw new Error(`Delete failed (${res.status})`);
+            }
+
+            fetchOpportunities();
+        } catch (e) {
+            console.error(e);
+            alert("Could not delete the opportunity. Please refresh and try again.");
+        }
     };
 
     const handleStatusChange = async (id, status) => {
-        await fetch(`/opportunities/${id}/status`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": getCsrfToken() },
-            body: JSON.stringify({ status })
-        });
-        fetchOpportunities();
+        try {
+            const submitStatusChange = async (csrfToken) => fetch(`/opportunities/${id}/status`, {
+                method: "PATCH",
+                headers: {
+                    ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({ status, _token: csrfToken }),
+            });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitStatusChange(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitStatusChange(csrfToken);
+            }
+
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || data.message || `Status update failed (${res.status})`);
+            }
+
+            fetchOpportunities();
+        } catch (e) {
+            console.error(e);
+            alert(e.message || "Could not update opportunity status. Please refresh and try again.");
+        }
     };
 
     const statusColor = { Draft: COLORS.textMuted, Published: COLORS.accent, Cancelled: COLORS.danger, Completed: COLORS.primary };
@@ -857,10 +903,12 @@ function VolunteerOpportunitiesPage() {
     const [search, setSearch] = useState("");
     const [selected, setSelected] = useState(null);
     const [applied, setApplied] = useState([]);
+    const [engagementStatusByOpportunity, setEngagementStatusByOpportunity] = useState({});
     const [fullOpportunities, setFullOpportunities] = useState([]);
     const [applyingIds, setApplyingIds] = useState([]);
 
-    const applyToOpportunity = async (opportunityId) => {
+    const applyToOpportunity = async (opportunityId, e) => {
+        if (e) e.stopPropagation();
         if (applied.includes(opportunityId) || applyingIds.includes(opportunityId)) {
             return;
         }
@@ -868,21 +916,34 @@ function VolunteerOpportunitiesPage() {
         setApplyingIds(ids => [...ids, opportunityId]);
 
         try {
-            const res = await fetch("/engagements", {
+            const submitApply = async (csrfToken) => fetch("/engagements", {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+                    ...csrfHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
                 },
-                body: JSON.stringify({ opportunity_id: opportunityId }),
+                credentials: "same-origin",
+                body: JSON.stringify({ opportunity_id: opportunityId, _token: csrfToken }),
             });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitApply(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitApply(csrfToken);
+            }
 
             if (res.ok) {
                 setApplied(a => [...new Set([...a, opportunityId])]);
+                setEngagementStatusByOpportunity((prev) => ({ ...prev, [opportunityId]: "applied" }));
                 return;
             }
 
             const data = await res.json().catch(() => ({}));
+            if (data.error === "This opportunity is full.") {
+                setFullOpportunities(f => [...new Set([...f, opportunityId])]);
+            }
             alert(data.error || data.message || "Could not apply.");
         } catch {
             alert("Network error. Could not apply.");
@@ -908,7 +969,18 @@ function VolunteerOpportunitiesPage() {
                     .map(e => e?.opportunity_id)
                     .filter(Boolean);
 
+                const statusByOpportunity = {};
+                engagementsData.forEach((engagement) => {
+                    const opportunityId = engagement?.opportunity_id;
+                    if (!opportunityId || statusByOpportunity[opportunityId]) {
+                        return;
+                    }
+
+                    statusByOpportunity[opportunityId] = engagement?.status;
+                });
+
                 setApplied([...new Set(appliedIds)]);
+                setEngagementStatusByOpportunity(statusByOpportunity);
                 setLoading(false);
             })
             .catch(() => setLoading(false));
@@ -920,29 +992,9 @@ function VolunteerOpportunitiesPage() {
         o.location?.toLowerCase().includes(search.toLowerCase())
     );
 
-    const handleApply = async (oppId, e) => {
-        if (e) e.stopPropagation();
-        const res = await fetch("/engagements", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
-            },
-            body: JSON.stringify({ opportunity_id: oppId }),
-        });
-        if (res.ok) {
-            setApplied(a => [...a, oppId]);
-        } else {
-            const data = await res.json();
-            if (data.error === "This opportunity is full.") {
-                setFullOpportunities(f => [...f, oppId]);
-            }
-            alert(data.error || "Could not apply.");
-        }
-    };
-
     const isFull = (opp) => opp.is_full || fullOpportunities.includes(opp.id);
     const isApplied = (opp) => applied.includes(opp.id);
+    const isCompleted = (opp) => engagementStatusByOpportunity[opp.id] === "completed";
 
     if (selected) {
         return (
@@ -1020,7 +1072,7 @@ function VolunteerOpportunitiesPage() {
                             </button>
                             <button
                                 disabled={isApplied(selected) || isFull(selected)}
-                                onClick={() => handleApply(selected.id)}
+                                onClick={() => applyToOpportunity(selected.id)}
                                 style={{
                                     padding: "9px 20px",
                                     background: isApplied(selected) || isFull(selected) ? COLORS.light : COLORS.primary,
@@ -1029,7 +1081,7 @@ function VolunteerOpportunitiesPage() {
                                     cursor: isApplied(selected) || isFull(selected) ? "default" : "pointer",
                                     fontFamily: "inherit"
                                 }}>
-                                {isApplied(selected) ? "✓ Applied" : isFull(selected) ? "⛔ Full" : "Apply Now"}
+                                {isCompleted(selected) ? "✓ Completed" : isApplied(selected) ? "✓ Applied" : isFull(selected) ? "⛔ Full" : "Apply Now"}
                             </button>
                         </div>
                     </div>
@@ -1096,7 +1148,7 @@ function VolunteerOpportunitiesPage() {
                                         {isFull(opp) ? "⛔ Full" : opp.spots_remaining !== null ? `${opp.spots_remaining} spots left` : "Unlimited"}
                                     </span>
                                     <button
-                                        onClick={(e) => handleApply(opp.id, e)}
+                                        onClick={(e) => applyToOpportunity(opp.id, e)}
                                         disabled={isApplied(opp) || isFull(opp)}
                                         style={{
                                             padding: "6px 14px",
@@ -1107,7 +1159,7 @@ function VolunteerOpportunitiesPage() {
                                             fontFamily: "inherit",
                                             opacity: isFull(opp) ? 0.7 : 1
                                         }}>
-                                        {isApplied(opp) ? "✓ Applied" : isFull(opp) ? "⛔ Full" : "Apply"}
+                                        {isCompleted(opp) ? "✓ Completed" : isApplied(opp) ? "✓ Applied" : isFull(opp) ? "⛔ Full" : "Apply"}
                                     </button>
                                 </div>
                             </div>
@@ -1529,7 +1581,14 @@ function EngagementsPage() {
     const fetchEngagements = () => {
         fetch("/engagements/my", { headers: { "Accept": "application/json" } })
             .then(res => res.json())
-            .then(data => { setEngagements(data); setLoading(false); })
+            .then(data => {
+                const visibleEngagements = Array.isArray(data)
+                    ? data.filter((engagement) => engagement?.status !== "withdrawn")
+                    : [];
+
+                setEngagements(visibleEngagements);
+                setLoading(false);
+            })
             .catch(() => setLoading(false));
     };
 
@@ -1595,11 +1654,38 @@ function EngagementsPage() {
 
     const handleWithdraw = async (id) => {
         if (!confirm("Withdraw from this engagement?")) return;
-        await fetch(`/engagements/${id}/withdraw`, {
-            method: "PATCH",
-            headers: { "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content }
-        });
-        setEngagements(e => e.map(x => x.id === id ? { ...x, status: "withdrawn" } : x));
+        try {
+            const submitWithdraw = async (csrfToken) => fetch(`/engagements/${id}/withdraw`, {
+                method: "PATCH",
+                headers: {
+                    ...csrfHeaders({ "Accept": "application/json", "Content-Type": "application/json" }),
+                    "X-CSRF-TOKEN": csrfToken,
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({ _token: csrfToken }),
+            });
+
+            let csrfToken = requestCsrfToken();
+            let res = await submitWithdraw(csrfToken);
+
+            if (res.status === 419) {
+                csrfToken = await refreshCsrfToken();
+                res = await submitWithdraw(csrfToken);
+            }
+
+            if (!res.ok) {
+                const contentType = res.headers.get("content-type") || "";
+                const data = contentType.includes("application/json")
+                    ? await res.json().catch(() => ({}))
+                    : {};
+                alert(data.error || data.message || "Could not withdraw from this engagement.");
+                return;
+            }
+
+            setEngagements((list) => list.filter((engagement) => engagement.id !== id));
+        } catch {
+            alert("Network error. Could not withdraw from this engagement.");
+        }
     };
 
     if (feedbackEngagement) return <FeedbackPage engagement={feedbackEngagement} onBack={() => { setFeedbackEngagement(null); fetchEngagements(); }} />;
@@ -2162,7 +2248,14 @@ function NgoApplicationsPage() {
     const fetchApplications = () => {
         fetch("/engagements/ngo", { headers: { "Accept": "application/json" } })
             .then(res => res.json())
-            .then(data => { setApplications(data); setLoading(false); })
+            .then(data => {
+                const visibleApplications = Array.isArray(data)
+                    ? data.filter((application) => application?.status !== "withdrawn")
+                    : [];
+
+                setApplications(visibleApplications);
+                setLoading(false);
+            })
             .catch(() => setLoading(false));
     };
 
@@ -2767,7 +2860,7 @@ function ImpactDashboard() {
                         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
                             <thead>
                                 <tr style={{ background: COLORS.surface }}>
-                                    {["Volunteer", "Opportunity", "Hours", "Rating", "Beneficiaries"].map(h => (
+                                    {["Volunteer", "Opportunity", "Hours", "Rating", "Email"].map(h => (
                                         <th key={h} style={{ padding: "10px 14px", textAlign: "left", fontSize: "0.75rem", fontWeight: 600, color: COLORS.textMuted, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `2px solid ${COLORS.border}` }}>
                                             {h}
                                         </th>
@@ -2788,7 +2881,7 @@ function ImpactDashboard() {
                                             )}
                                         </td>
                                         <td style={{ padding: "12px 14px", color: COLORS.text }}>
-                                            {e.impact_data?.beneficiaries_reached ?? "—"}
+                                            {e.volunteer_email || "—"}
                                         </td>
                                     </tr>
                                 ))}
@@ -3627,7 +3720,26 @@ function AdminAnalyticsPage() {
 export default function Dashboard() {
     const { auth } = usePage().props;
     const user = auth.user;
-    const [page, setPage] = useState("dashboard");
+    const allowedPages = new Set([
+        "dashboard",
+        "opportunities",
+        "profile",
+        "engagements",
+        "passport",
+        "impact",
+        "applications",
+        "users",
+        "verification",
+        "audit",
+        "analytics",
+    ]);
+
+    const getInitialPage = () => {
+        const requestedPage = new URLSearchParams(window.location.search).get("page");
+        return requestedPage && allowedPages.has(requestedPage) ? requestedPage : "dashboard";
+    };
+
+    const [page, setPage] = useState(getInitialPage);
 
     const renderPage = () => {
         if (user?.role === 'admin') {

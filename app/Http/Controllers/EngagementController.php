@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Validator;
 
 class EngagementController extends Controller
 {
+    private const MAX_CONCURRENT_ENGAGEMENTS = 3;
+
     // Volunteer applies to an opportunity
     public function store(Request $request)
     {
@@ -32,8 +34,15 @@ class EngagementController extends Controller
             return response()->json(['error' => 'This opportunity is full.'], 422);
         }
 
+        if ($this->hasReachedConcurrentEngagementLimit($volunteerProfile->id)) {
+            return response()->json([
+                'error' => 'You can only have up to 3 applied or active engagements at a time.',
+            ], 422);
+        }
+
         $existing = Engagement::where('volunteer_id', $volunteerProfile->id)
             ->where('opportunity_id', $opportunity->id)
+            ->whereNotIn('status', ['withdrawn', 'rejected'])
             ->first();
 
         if ($existing) {
@@ -61,6 +70,7 @@ public function myEngagements(Request $request)
 
     $engagements = Engagement::with(['opportunity.ngo', 'briefingDocs'])
         ->where('volunteer_id', $volunteerProfile->id)
+        ->where('status', '!=', 'withdrawn')
         ->latest()
         ->get();
 
@@ -81,6 +91,7 @@ public function myEngagements(Request $request)
             ->whereHas('opportunity', function ($q) use ($ngoProfile) {
                 $q->where('ngo_id', $ngoProfile->id);
             })
+            ->where('status', '!=', 'withdrawn')
             ->latest()
             ->get();
 
@@ -100,6 +111,16 @@ public function myEngagements(Request $request)
         $request->validate([
             'status' => 'required|in:accepted,rejected,briefed,active,completed',
         ]);
+
+        if (
+            $request->status === 'active'
+            && !in_array($engagement->status, ['applied', 'active'], true)
+            && $this->hasReachedConcurrentEngagementLimit($engagement->volunteer_id)
+        ) {
+            return response()->json([
+                'error' => 'Volunteer has reached the maximum of 3 applied or active engagements.',
+            ], 422);
+        }
 
         $timestamps = [
             'accepted' => 'accepted_at',
@@ -128,9 +149,15 @@ public function myEngagements(Request $request)
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $engagement->update(['status' => 'withdrawn']);
+        if (!in_array($engagement->status, ['applied', 'accepted', 'briefed'], true)) {
+            return response()->json([
+                'error' => 'Only pending engagements can be withdrawn.',
+            ], 422);
+        }
 
-        return response()->json($engagement);
+        $engagement->delete();
+
+        return response()->json(['message' => 'Application withdrawn.']);
     }
     public function submitFeedback(Request $request, Engagement $engagement)
 {
@@ -287,11 +314,27 @@ public function confirmStart(Request $request, Engagement $engagement)
         return response()->json(['error' => 'Engagement is not in briefed status.'], 422);
     }
 
+    if ($this->hasReachedConcurrentEngagementLimit($volunteerProfile->id)) {
+        return response()->json([
+            'error' => 'You can only have up to 3 applied or active engagements at a time.',
+        ], 422);
+    }
+
     $engagement->update([
         'status'     => 'active',
         'started_at' => now(),
     ]);
 
     return response()->json($engagement);
+}
+
+private function hasReachedConcurrentEngagementLimit(int $volunteerProfileId): bool
+{
+    $concurrentCount = Engagement::query()
+        ->where('volunteer_id', $volunteerProfileId)
+        ->whereIn('status', ['applied', 'active'])
+        ->count();
+
+    return $concurrentCount >= self::MAX_CONCURRENT_ENGAGEMENTS;
 }
 }

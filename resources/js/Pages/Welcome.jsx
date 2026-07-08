@@ -86,9 +86,13 @@ export default function Welcome({ canLogin, canRegister }) {
 
             {/* Footer */}
             <div style={{ padding: "16px 48px", borderTop: "1px solid rgba(255,255,255,0.06)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Logo />
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ color: "#F4C430", fontSize: "1rem", textShadow: "0 0 10px rgba(244,196,48,0.45)" }}>✨</span>
+                        <span style={{ color: COLORS.white, fontWeight: 700, fontSize: "0.88rem" }}><i>Connect. Contribute. Create Impact</i></span>
+                        <span style={{ color: "#F4C430", fontSize: "1rem", textShadow: "0 0 10px rgba(244,196,48,0.45)" }}>✨</span>
+                    </div>
                 <div style={{ color: "rgba(255,255,255,0.25)", fontSize: "0.75rem" }}>
-                    © 2026 VolunteerLink EA 
+                    © 2026 VolunteerLink EA. All Rights Reserved.
                 </div>
             </div>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { router } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 
 const COLORS = {
     primary: "#2D6A4F",
@@ -16,9 +16,9 @@ const COLORS = {
 };
 
 export default function Login({ status, canResetPassword }) {
+    const { errors = {} } = usePage().props;
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [role, setRole] = useState("volunteer");
     const [error, setError] = useState("");
 
     const handleSubmit = () => {
@@ -26,8 +26,17 @@ export default function Login({ status, canResetPassword }) {
             setError("Please fill in all fields.");
             return;
         }
-        router.post("/login", { email, password });
+
+        setError("");
+
+        router.post("/login", { email, password }, {
+            onError: (formErrors) => {
+                setError(formErrors.email || formErrors.password || "Authentication failed. Please try again.");
+            },
+        });
     };
+
+    const authError = error || errors.email || errors.password || "";
 
     return (
         <div style={{
@@ -67,9 +76,9 @@ export default function Login({ status, canResetPassword }) {
                     </div>
                 )}
 
-                {error && (
+                {authError && (
                     <div style={{ background: "#FADBD8", color: COLORS.danger, padding: "10px 14px", borderRadius: 8, fontSize: "0.83rem", marginBottom: 14 }}>
-                        {error}
+                        {authError}
                     </div>
                 )}
 

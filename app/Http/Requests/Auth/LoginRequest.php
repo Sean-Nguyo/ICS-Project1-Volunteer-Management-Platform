@@ -54,16 +54,21 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             $user = User::query()
-                ->where('email', '=', (string) $this->input('email'), 'and')
+                ->where('email', (string) $this->input('email'))
                 ->first();
-            $isSuspended = $user
-                && ! is_null($user->suspended_at)
-                && Hash::check((string) $this->input('password'), $user->password);
+
+            $message = 'Authentication failed. Please try again.';
+
+            if (! $user) {
+                $message = 'Invalid email address.';
+            } elseif (! Hash::check((string) $this->input('password'), $user->password)) {
+                $message = 'Incorrect password.';
+            } elseif (! is_null($user->suspended_at)) {
+                $message = 'Your account is suspended. Please contact support.';
+            }
 
             throw ValidationException::withMessages([
-                'email' => $isSuspended
-                    ? 'Your account is suspended. Please contact support.'
-                    : trans('auth.failed'),
+                'email' => $message,
             ]);
         }
 
