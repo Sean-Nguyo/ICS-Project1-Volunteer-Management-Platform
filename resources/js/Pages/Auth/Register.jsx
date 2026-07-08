@@ -24,6 +24,7 @@ export default function Register() {
         role: "volunteer",
     });
     const [error, setError] = useState("");
+    const [verificationSent, setVerificationSent] = useState(false);
 
     const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -36,8 +37,34 @@ export default function Register() {
             setError("Passwords do not match.");
             return;
         }
-        router.post("/register", form);
+        router.post("/register", form, {
+            onSuccess: () => setVerificationSent(true),
+            onError: (errors) => {
+                setError(Object.values(errors)[0]);
+            }
+        });
     };
+
+    if (verificationSent) {
+        return (
+            <div style={{
+                minHeight: "100vh",
+                background: `linear-gradient(160deg, ${COLORS.lighter} 0%, ${COLORS.light} 100%)`,
+                display: "flex", alignItems: "center", justifyContent: "center", padding: 24
+            }}>
+                <div style={{ background: COLORS.white, borderRadius: 18, padding: 36, width: "100%", maxWidth: 420, boxShadow: "0 8px 32px rgba(27,67,50,0.12)", textAlign: "center" }}>
+                    <div style={{ fontSize: 48, marginBottom: 16 }}>📧</div>
+                    <h2 style={{ margin: "0 0 10px", color: COLORS.dark, fontSize: "1.3rem", fontWeight: 700 }}>Check your email</h2>
+                    <p style={{ color: COLORS.textMuted, fontSize: "0.88rem", lineHeight: 1.7, marginBottom: 24 }}>
+                        We sent a verification link to <strong>{form.email}</strong>. Click the link in the email to activate your account.
+                    </p>
+                    <a href="/login" style={{ display: "inline-block", padding: "10px 24px", background: COLORS.primary, color: COLORS.white, borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, textDecoration: "none" }}>
+                        Go to Login
+                    </a>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div style={{
@@ -58,10 +85,10 @@ export default function Register() {
             }}>
                 <div style={{ textAlign: "center", marginBottom: 24 }}>
                     <div style={{ width: 56, height: 56, borderRadius: 16, background: COLORS.dark, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px" }}>
-                    <svg width="32" height="32" viewBox="0 0 40 40">
-                        <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
-                        <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
-                    </svg>
+                        <svg width="32" height="32" viewBox="0 0 40 40">
+                            <circle cx="14" cy="20" r="11" fill="none" stroke="#52B788" strokeWidth="4.5" />
+                            <circle cx="26" cy="20" r="11" fill="none" stroke="#D8F3DC" strokeWidth="4.5" />
+                        </svg>
                     </div>
                     <h2 style={{ margin: 0, color: COLORS.dark, fontSize: "1.3rem", fontWeight: 700 }}>
                         Create your account
@@ -71,7 +98,6 @@ export default function Register() {
                     </p>
                 </div>
 
-                {/* Role selector */}
                 <div style={{ marginBottom: 18 }}>
                     <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: COLORS.textMuted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                         I am a *
@@ -94,7 +120,7 @@ export default function Register() {
                                     fontFamily: "inherit",
                                 }}
                             >
-                                {r === "volunteer" ? " Volunteer" : " NGO Coordinator"}
+                                {r === "volunteer" ? "Volunteer" : "NGO Coordinator"}
                             </button>
                         ))}
                     </div>

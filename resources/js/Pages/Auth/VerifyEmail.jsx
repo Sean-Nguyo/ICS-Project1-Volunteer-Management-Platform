@@ -15,12 +15,12 @@ const COLORS = {
 };
 
 export default function VerifyEmail({ status }) {
-    const { post, processing } = useForm({});
+    const handleResend = () => {
+        router.post("/email/verification-notification");
+    };
 
-    const submit = (e) => {
-        e.preventDefault();
-
-        post(route('verification.send'));
+    const handleLogout = () => {
+        router.post("/logout");
     };
 
     return (
